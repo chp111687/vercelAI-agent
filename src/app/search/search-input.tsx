@@ -33,14 +33,14 @@ export function SearchInput({
     <form onSubmit={handleSubmit} className="flex gap-2 max-w-md flex-1">
       <Input
         type="text"
-        placeholder="Search emails..."
+        placeholder="搜索邮件……"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         className="flex-1 flex-shrink-0"
       />
       <Button type="submit" size="default">
         <SearchIcon className="h-4 w-4 mr-2" />
-        Search
+        搜索
       </Button>
     </form>
   );

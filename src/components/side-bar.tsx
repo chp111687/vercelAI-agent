@@ -65,7 +65,7 @@ export function SideBar({
                 type="video/mp4"
               />
             </video>
-            <span className="text-sm font-semibold">Personal Assistant</span>
+            <span className="text-sm font-semibold">个人助理</span>
           </Link>
         </div>
       </SidebarHeader>
@@ -73,18 +73,18 @@ export function SideBar({
         <SidebarGroup>
           <SidebarGroupLabel>
             <MessageSquareIcon className="mr-2" />
-            <Link href="/">Chats</Link>
+            <Link href="/">对话</Link>
           </SidebarGroupLabel>
           <SidebarGroupAction asChild>
             <Link href="/">
               <PlusIcon />
-              <span className="sr-only">New Chat</span>
+              <span className="sr-only">新对话</span>
             </Link>
           </SidebarGroupAction>
           <SidebarGroupContent className="max-h-[300px] overflow-y-auto">
             {chats.length === 0 ? (
               <div className="px-2 mt-1 text-xs text-sidebar-foreground/50">
-                No chats yet! Start by sending a message.
+                还没有对话！发送一条消息开始吧。
               </div>
             ) : (
               <SidebarMenuSub>
@@ -106,7 +106,7 @@ export function SideBar({
         <SidebarGroup>
           <SidebarGroupLabel>
             <BrainIcon className="mr-2" />
-            Memories
+            记忆
           </SidebarGroupLabel>
           <SidebarGroupAction asChild>
             <AddMemoryButton />
@@ -124,7 +124,7 @@ export function SideBar({
                 <SidebarMenuButton isActive={pathname === "/search"} asChild>
                   <Link href="/search">
                     <DatabaseIcon />
-                    Data
+                    数据
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

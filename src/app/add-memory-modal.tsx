@@ -30,7 +30,7 @@ export function AddMemoryModal({
 
   useEffect(() => {
     if (open) {
-      // Focus the title input when modal opens
+      // 模态框打开时聚焦标题输入框
       setTimeout(() => {
         titleInputRef.current?.focus();
       }, 0);
@@ -59,35 +59,34 @@ export function AddMemoryModal({
       <DialogContent className="max-w-2xl">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Add Memory</DialogTitle>
+            <DialogTitle>添加记忆</DialogTitle>
             <DialogDescription>
-              Create a new memory to help the assistant remember important
-              information.
+              创建一条新记忆，帮助助手记住重要信息。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <label htmlFor="title" className="text-sm font-medium">
-                Title
+                标题
               </label>
               <Input
                 id="title"
                 ref={titleInputRef}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g., Language Preference"
+                placeholder="例如：语言偏好"
                 disabled={isPending}
               />
             </div>
             <div className="space-y-2">
               <label htmlFor="content" className="text-sm font-medium">
-                Content
+                内容
               </label>
               <Textarea
                 id="content"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="Describe the memory in detail..."
+                placeholder="详细描述这条记忆……"
                 rows={6}
                 disabled={isPending}
               />
@@ -100,13 +99,13 @@ export function AddMemoryModal({
               onClick={() => onOpenChange(false)}
               disabled={isPending}
             >
-              Cancel
+              取消
             </Button>
             <Button
               type="submit"
               disabled={isPending || !title.trim() || !content.trim()}
             >
-              {isPending ? "Adding..." : "Add Memory"}
+              {isPending ? "添加中..." : "添加记忆"}
             </Button>
           </DialogFooter>
         </form>

@@ -9,14 +9,14 @@ import {
 } from "@/lib/persistence-layer";
 
 /**
- * Server action to fetch all memories
+ * 服务端操作：获取全部记忆
  */
 export async function getMemoriesAction(): Promise<DB.Memory[]> {
   return await loadMemories();
 }
 
 /**
- * Server action to fetch a single memory by ID
+ * 服务端操作：根据 ID 获取单条记忆
  */
 export async function getMemoryAction(opts: {
   memoryId: string;
@@ -25,7 +25,7 @@ export async function getMemoryAction(opts: {
 }
 
 /**
- * Server action to create a new memory
+ * 服务端操作：创建一条新记忆
  */
 export async function createMemoryAction(opts: {
   title: string;
@@ -41,7 +41,7 @@ export async function createMemoryAction(opts: {
 }
 
 /**
- * Server action to delete a memory
+ * 服务端操作：删除一条记忆
  */
 export async function deleteMemoryAction(opts: {
   memoryId: string;

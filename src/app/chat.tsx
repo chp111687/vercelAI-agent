@@ -79,7 +79,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
     startTransition(() => {
       sendMessage(
         {
-          text: message.text || "Sent with attachments",
+          text: message.text || "已通过附件发送",
           files: message.files,
         },
         {
@@ -142,7 +142,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                             <Actions className="mt-2">
                               <Action
                                 onClick={() => regenerate()}
-                                label="Retry"
+                                label="重试"
                               >
                                 <RefreshCcwIcon className="size-3" />
                               </Action>
@@ -150,7 +150,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                                 onClick={() =>
                                   navigator.clipboard.writeText(part.text)
                                 }
-                                label="Copy"
+                                label="复制"
                               >
                                 <CopyIcon className="size-3" />
                               </Action>

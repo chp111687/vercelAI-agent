@@ -135,7 +135,7 @@ export const WebPreviewUrl = ({
   const { url, setUrl } = useWebPreview();
   const [inputValue, setInputValue] = useState(url);
 
-  // Sync input value with context URL when it changes externally
+  // 当 context 中的 URL 被外部修改时，同步输入框的值
   useEffect(() => {
     setInputValue(url);
   }, [url]);

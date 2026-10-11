@@ -1,37 +1,37 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+本文件用于在操作本仓库代码时，为 Claude Code（claude.ai/code）提供指引。
 
-## Development Commands
+## 开发命令
 
-- **Package manager**: Use `pnpm` for all package operations
-- **Start dev server**: `pnpm run dev` (uses Turbopack, runs on http://localhost:3000)
-- **Build**: `pnpm run build` (uses Turbopack)
-- **Start production**: `pnpm start`
+- **包管理器**：所有包操作均使用 `pnpm`
+- **启动开发服务器**：`pnpm run dev`（使用 Turbopack，运行于 http://localhost:3000）
+- **构建**：`pnpm run build`（使用 Turbopack）
+- **启动生产环境**：`pnpm start`
 
-## Architecture
+## 架构
 
-This is a Next.js 15 AI chat application using the Vercel AI SDK with Anthropic's Claude.
+这是一个基于 Next.js 15 的 AI 聊天应用，使用 Vercel AI SDK 接入 Anthropic 的 Claude。
 
-### Key Technologies
+### 关键技术
 
-- **Framework**: Next.js 15 (App Router)
-- **AI SDK**: Vercel AI SDK (`ai` package) with `@ai-sdk/anthropic` and `@ai-sdk/react`
-- **Model**: Claude Sonnet 4.5
-- **Streaming**: Uses `streamText` API with UI message streaming
-- **Markdown**: `streamdown` for markdown rendering
-- **UI**: Radix UI components + Tailwind CSS 4
+- **框架**：Next.js 15（App Router）
+- **AI SDK**：Vercel AI SDK（`ai` 包），配合 `@ai-sdk/anthropic` 与 `@ai-sdk/react`
+- **模型**：Claude Sonnet 4.5
+- **流式输出**：使用 `streamText` API 进行 UI 消息流式传输
+- **Markdown 渲染**：使用 `streamdown`
+- **UI**：Radix UI 组件 + Tailwind CSS 4
 
-### Directory Structure
+### 目录结构
 
-- `src/app/api/chat/route.ts` - Chat API endpoint using `streamText` with Anthropic
-- `src/app/page.tsx` - Main chat interface using `useChat` hook
-- `src/components/ai-elements/` - Reusable AI chat UI components (conversation, message, prompt-input, response, reasoning, sources, etc.)
-- `src/components/ui/` - Generic Radix UI components
+- `src/app/api/chat/route.ts` - 聊天 API 接口，使用 `streamText` 接入 Anthropic
+- `src/app/page.tsx` - 主聊天界面，使用 `useChat` Hook
+- `src/components/ai-elements/` - 可复用的 AI 聊天 UI 组件（会话、消息、提示输入、回复、推理、来源等）
+- `src/components/ui/` - 通用 Radix UI 组件
 
-### API Route Pattern
+### API 路由模式
 
-The chat endpoint (`/api/chat`) validates UI messages using `safeValidateUIMessages`, converts them to model messages, and streams responses with sources and reasoning enabled:
+聊天接口（`/api/chat`）通过 `safeValidateUIMessages` 校验 UI 消息，将其转换为模型消息，并以开启来源与推理的方式流式返回响应：
 
 ```typescript
 return result.toUIMessageStreamResponse({
@@ -40,25 +40,25 @@ return result.toUIMessageStreamResponse({
 });
 ```
 
-### Message Parts System
+### 消息分片（Parts）系统
 
-Messages have a `parts` array that can contain multiple types:
-- `text` - Regular text content
-- `reasoning` - Extended thinking content from Claude
-- `source-url` - URLs referenced in responses
+消息包含一个 `parts` 数组，可容纳多种类型：
+- `text` - 普通文本内容
+- `reasoning` - 来自 Claude 的扩展思考内容
+- `source-url` - 回复中引用的 URL
 
-The UI renders each part type differently in the conversation.
+UI 会对每种分片类型进行差异化渲染。
 
-### Component Architecture
+### 组件架构
 
-AI elements are composable primitives:
-- **Conversation**: Container with scroll management
-- **Message/MessageContent**: Individual message bubbles
-- **PromptInput**: Complex input component with attachments, model selection, and submit controls
-- **Response**: Wrapper around `Streamdown` for markdown rendering with syntax highlighting
-- **Reasoning**: Collapsible extended thinking blocks
-- **Sources**: Collapsible source citations
+AI 元素是可组合的原子组件：
+- **Conversation**：带滚动管理的容器
+- **Message / MessageContent**：单条消息气泡
+- **PromptInput**：复杂输入组件，含附件、模型选择与提交控制
+- **Response**：对 `Streamdown` 的封装，用于带语法高亮的 Markdown 渲染
+- **Reasoning**：可折叠的扩展思考块
+- **Sources**：可折叠的来源引用
 
-### Styling Pattern
+### 样式模式
 
-Uses object-based function parameters (per CLAUDE.md instructions) and `cn()` utility from `@/lib/utils` for conditional classnames with `tailwind-merge`.
+使用基于对象的函数参数（遵循本 CLAUDE.md 的约定），并通过 `@/lib/utils` 中的 `cn()` 工具配合 `tailwind-merge` 实现条件类名。

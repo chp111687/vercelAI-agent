@@ -41,7 +41,7 @@ export function MemoryList({ memories }: { memories: Memory[] }) {
 
   const handleCloseMemory = () => {
     setSelectedMemory(null);
-    // Delay to allow animation to finish
+    // 延迟以等待动画结束
     setTimeout(() => setMemoryModalContents(null), 200);
   };
 
@@ -58,7 +58,7 @@ export function MemoryList({ memories }: { memories: Memory[] }) {
   if (memories.length === 0) {
     return (
       <div className="px-2 mt-1 text-xs text-sidebar-foreground/50">
-        No memories yet. Add one to get started!
+        还没有记忆。添加一条开始吧！
       </div>
     );
   }
@@ -83,7 +83,7 @@ export function MemoryList({ memories }: { memories: Memory[] }) {
         onOpenChange={(open) => {
           setSelectedMemory(null);
           if (!open) {
-            // Delay to allow animation to finish
+            // 延迟以等待动画结束
             setTimeout(() => setMemoryModalContents(null), 200);
           }
         }}
@@ -91,7 +91,7 @@ export function MemoryList({ memories }: { memories: Memory[] }) {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{memoryModalContents?.title}</DialogTitle>
-            <DialogDescription>Memory details</DialogDescription>
+            <DialogDescription>记忆详情</DialogDescription>
           </DialogHeader>
           <ScrollArea className="max-h-[400px] pr-4">
             <p className="text-sm">{memoryModalContents?.content}</p>
@@ -104,7 +104,7 @@ export function MemoryList({ memories }: { memories: Memory[] }) {
               disabled={isPending}
             >
               <TrashIcon className="size-4" />
-              {isPending ? "Deleting..." : "Delete"}
+              {isPending ? "删除中..." : "删除"}
             </Button>
           </DialogFooter>
         </DialogContent>

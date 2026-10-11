@@ -8,6 +8,7 @@ import path from "path";
 import { loadChats, loadMemories } from "@/lib/persistence-layer";
 import { CHAT_LIMIT } from "../page";
 import { SideBar } from "@/components/side-bar";
+import { searchWithBM25, loadEmails } from "../search";
 
 interface Email {
   id: string;
@@ -25,11 +26,7 @@ interface Email {
   phaseId?: number;
 }
 
-async function loadEmails(): Promise<Email[]> {
-  const filePath = path.join(process.cwd(), "data", "emails.json");
-  const fileContent = await fs.readFile(filePath, "utf-8");
-  return JSON.parse(fileContent);
-}
+
 
 export default async function SearchPage(props: {
   searchParams: Promise<{ q?: string; page?: string; perPage?: string }>;
@@ -40,27 +37,28 @@ export default async function SearchPage(props: {
   const perPage = Number(searchParams.perPage) || 10;
 
   const allEmails = await loadEmails();
-
-  // Transform emails to match the expected format
-  const transformedEmails = allEmails
-    .map((email) => ({
+  // 使用BM25算法进行搜索
+  const emailsWithScroes = await searchWithBM25(
+    query.toLowerCase().split(" "),
+    allEmails
+  );
+  
+  // 转换邮件格式以适配展示需求
+  const transformedEmails = emailsWithScroes
+    .map(({ email,score }) => ({
       id: email.id,
       from: email.from,
       subject: email.subject,
       preview: email.body.substring(0, 100) + "...",
       content: email.body,
       date: email.timestamp,
+      score: score,
     }))
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort((a, b) => b.score - a.score); // 按得分排序
 
-  // Filter emails based on search query
+  // 根据搜索关键词过滤邮件 改为根据得分过滤邮件
   const filteredEmails = query
-    ? transformedEmails.filter(
-        (email) =>
-          email.subject.toLowerCase().includes(query.toLowerCase()) ||
-          email.from.toLowerCase().includes(query.toLowerCase()) ||
-          email.content.toLowerCase().includes(query.toLowerCase())
-      )
+    ? transformedEmails.filter((email) => email.score > 0)
     : transformedEmails;
 
   const totalPages = Math.ceil(filteredEmails.length / perPage);
@@ -77,12 +75,12 @@ export default async function SearchPage(props: {
     <>
       <SideBar chats={chats} memories={memories} chatIdFromSearchParams={""} />
       <div className="h-screen flex flex-col w-full">
-        <TopBar showSidebar={true} title="Data" />
+        <TopBar showSidebar={true} title="数据" />
         <div className="flex-1">
           <div className="max-w-4xl mx-auto xl:px-2 px-6 py-6">
             <div className="mb-6">
               <p className="text-sm text-muted-foreground">
-                Search through your email archive
+                浏览你的邮件归档
               </p>
             </div>
 
@@ -96,13 +94,12 @@ export default async function SearchPage(props: {
                 <p className="text-sm text-muted-foreground">
                   {query ? (
                     <>
-                      Found {filteredEmails.length} result
-                      {filteredEmails.length !== 1 ? "s" : ""} for &ldquo;
+                      找到 {filteredEmails.length} 条与 &ldquo;
                       {query}
-                      &rdquo;
+                      &rdquo; 相关的结果
                     </>
                   ) : (
-                    <>Found {filteredEmails.length} emails</>
+                    <>找到 {filteredEmails.length} 封邮件</>
                   )}
                 </p>
               </div>

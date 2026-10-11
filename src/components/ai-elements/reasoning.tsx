@@ -64,7 +64,7 @@ export const Reasoning = memo(
     const [hasAutoClosed, setHasAutoClosed] = useState(false);
     const [startTime, setStartTime] = useState<number | null>(null);
 
-    // Track duration when streaming starts and ends
+    // 在流式开始与结束时记录耗时
     useEffect(() => {
       if (isStreaming) {
         if (startTime === null) {
@@ -76,10 +76,10 @@ export const Reasoning = memo(
       }
     }, [isStreaming, startTime, setDuration]);
 
-    // Auto-open when streaming starts, auto-close when streaming ends (once only)
+    // 流式开始时自动展开，结束后自动收起（仅一次）
     useEffect(() => {
       if (defaultOpen && !isStreaming && isOpen && !hasAutoClosed) {
-        // Add a small delay before closing to allow user to see the content
+        // 关闭前稍作延迟，便于用户看清内容
         const timer = setTimeout(() => {
           setIsOpen(false);
           setHasAutoClosed(true);

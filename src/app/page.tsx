@@ -30,7 +30,7 @@ const ChatBotDemo = async (props: {
         chatIdFromSearchParams={chatIdFromSearchParams}
       />
       <div className="h-screen flex flex-col w-full">
-        <TopBar showSidebar title={chat?.title ?? "New Chat"} />
+        <TopBar showSidebar title={chat?.title ?? "新对话"} />
         <Chat chat={chat} />
       </div>
     </>

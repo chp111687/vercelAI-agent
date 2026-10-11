@@ -13,7 +13,7 @@ export const AddMemoryButton = (
     <>
       <button {...props} type="button" onClick={() => setOpen(true)}>
         <PlusIcon />
-        <span className="sr-only">Add Memory</span>
+        <span className="sr-only">添加记忆</span>
       </button>
       <AddMemoryModal open={open} onOpenChange={setOpen} />
     </>

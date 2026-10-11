@@ -19,7 +19,7 @@ function EmailCard({ email }: { email: Email }) {
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return new Intl.DateTimeFormat("en-US", {
+    return new Intl.DateTimeFormat("zh-CN", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -70,12 +70,12 @@ function EmailCard({ email }: { email: Email }) {
             {expanded ? (
               <>
                 <ChevronUpIcon className="h-3.5 w-3.5 mr-1" />
-                Show less
+                收起
               </>
             ) : (
               <>
                 <ChevronDownIcon className="h-3.5 w-3.5 mr-1" />
-                See more
+                展开更多
               </>
             )}
           </Button>
@@ -90,8 +90,8 @@ export function EmailList({ emails }: { emails: Email[] }) {
     return (
       <div className="text-center py-12">
         <MailIcon className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-        <h3 className="text-lg font-semibold mb-2">No emails found</h3>
-        <p className="text-muted-foreground">Try adjusting your search query</p>
+        <h3 className="text-lg font-semibold mb-2">未找到邮件</h3>
+        <p className="text-muted-foreground">试着调整你的搜索关键词</p>
       </div>
     );
   }

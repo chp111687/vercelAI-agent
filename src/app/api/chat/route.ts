@@ -16,7 +16,7 @@ import {
 } from "ai";
 import { generateTitleForChat } from "./generate-title";
 
-// Allow streaming responses up to 30 seconds
+// 允许流式响应最长持续 30 秒
 export const maxDuration = 30;
 
 export type MyMessage = UIMessage<
@@ -110,7 +110,7 @@ export async function POST(req: Request) {
     },
   });
 
-  // send sources and reasoning back to the client
+  // 将来源与推理过程回传给客户端
   return createUIMessageStreamResponse({
     stream,
   });

@@ -4,7 +4,7 @@ import { promises as fs } from "fs";
 import { join } from "path";
 
 export namespace DB {
-  // Types for our persistence layer
+  // 持久化层的类型定义
   export interface Chat {
     id: string;
     title: string;
@@ -27,11 +27,11 @@ export namespace DB {
   }
 }
 
-// File path for storing the data
+// 数据存储文件路径
 const DATA_FILE_PATH = join(process.cwd(), "data", "db.local.json");
 
 /**
- * Ensure the data directory exists
+ * 确保数据目录存在
  */
 async function ensureDataDirectory(): Promise<void> {
   const dataDir = join(process.cwd(), "data");
@@ -43,7 +43,7 @@ async function ensureDataDirectory(): Promise<void> {
 }
 
 /**
- * Load all chats from the JSON file
+ * 从 JSON 文件加载所有会话
  */
 export async function loadChats(): Promise<DB.Chat[]> {
   try {
@@ -55,13 +55,13 @@ export async function loadChats(): Promise<DB.Chat[]> {
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
   } catch (error) {
-    // If file doesn't exist or is invalid, return empty array
+    // 文件不存在或内容无效时，返回空数组
     return [];
   }
 }
 
 /**
- * Save all chats to the JSON file
+ * 将所有会话保存到 JSON 文件
  */
 export async function saveChats(chats: DB.Chat[]): Promise<void> {
   await ensureDataDirectory();
@@ -71,7 +71,7 @@ export async function saveChats(chats: DB.Chat[]): Promise<void> {
 }
 
 /**
- * Create a new chat
+ * 创建一个新会话
  */
 export async function createChat(opts: {
   id: string;
@@ -96,7 +96,7 @@ export async function createChat(opts: {
 }
 
 /**
- * Get a chat by ID
+ * 根据 ID 获取会话
  */
 export async function getChat(chatId: string): Promise<DB.Chat | null> {
   const chats = await loadChats();
@@ -104,7 +104,7 @@ export async function getChat(chatId: string): Promise<DB.Chat | null> {
 }
 
 /**
- * Update a chat's messages
+ * 更新会话的消息列表
  */
 export async function appendToChatMessages(
   chatId: string,
@@ -125,7 +125,7 @@ export async function appendToChatMessages(
 }
 
 /**
- * Delete a chat
+ * 删除一个会话
  */
 export async function deleteChat(chatId: string): Promise<boolean> {
   const chats = await loadChats();
@@ -133,7 +133,7 @@ export async function deleteChat(chatId: string): Promise<boolean> {
   const filteredChats = chats.filter((chat) => chat.id !== chatId);
 
   if (filteredChats.length === initialLength) {
-    return false; // Chat not found
+    return false; // 未找到对应的会话
   }
 
   await saveChats(filteredChats);
@@ -159,7 +159,7 @@ export async function updateChatTitle(
 }
 
 /**
- * Load all memories from the JSON file
+ * 从 JSON 文件加载所有记忆
  */
 export async function loadMemories(): Promise<DB.Memory[]> {
   try {
@@ -171,13 +171,13 @@ export async function loadMemories(): Promise<DB.Memory[]> {
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
   } catch (error) {
-    // If file doesn't exist or is invalid, return empty array
+    // 文件不存在或内容无效时，返回空数组
     return [];
   }
 }
 
 /**
- * Save all memories to the JSON file
+ * 将所有记忆保存到 JSON 文件
  */
 async function saveMemories(memories: DB.Memory[]): Promise<void> {
   await ensureDataDirectory();
@@ -187,7 +187,7 @@ async function saveMemories(memories: DB.Memory[]): Promise<void> {
 }
 
 /**
- * Get a memory by ID
+ * 根据 ID 获取记忆
  */
 export async function getMemory(memoryId: string): Promise<DB.Memory | null> {
   const memories = await loadMemories();
@@ -195,7 +195,7 @@ export async function getMemory(memoryId: string): Promise<DB.Memory | null> {
 }
 
 /**
- * Create a new memory
+ * 创建一条新记忆
  */
 export async function createMemory(opts: {
   id: string;
@@ -220,7 +220,7 @@ export async function createMemory(opts: {
 }
 
 /**
- * Update an existing memory
+ * 更新已有记忆
  */
 export async function updateMemory(
   memoryId: string,
@@ -245,7 +245,7 @@ export async function updateMemory(
 }
 
 /**
- * Delete a memory
+ * 删除一条记忆
  */
 export async function deleteMemory(memoryId: string): Promise<boolean> {
   const memories = await loadMemories();
@@ -253,7 +253,7 @@ export async function deleteMemory(memoryId: string): Promise<boolean> {
   const filteredMemories = memories.filter((memory) => memory.id !== memoryId);
 
   if (filteredMemories.length === initialLength) {
-    return false; // Memory not found
+    return false; // 未找到对应的记忆
   }
 
   await saveMemories(filteredMemories);
