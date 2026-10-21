@@ -8,23 +8,9 @@ import path from "path";
 import { loadChats, loadMemories } from "@/lib/persistence-layer";
 import { CHAT_LIMIT } from "../page";
 import { SideBar } from "@/components/side-bar";
-import { searchWithBM25, loadEmails } from "../search";
+import { loadEmails,searchWithEmbeddings,searchWithRRF } from "../search";
 
-interface Email {
-  id: string;
-  threadId: string;
-  from: string;
-  to: string | string[];
-  cc?: string[];
-  subject: string;
-  body: string;
-  timestamp: string;
-  inReplyTo?: string;
-  references?: string[];
-  labels?: string[];
-  arcId?: string;
-  phaseId?: number;
-}
+
 
 
 
@@ -37,21 +23,18 @@ export default async function SearchPage(props: {
   const perPage = Number(searchParams.perPage) || 10;
 
   const allEmails = await loadEmails();
-  // 使用BM25算法进行搜索
-  const emailsWithScroes = await searchWithBM25(
-    query.toLowerCase().split(" "),
-    allEmails
-  );
+
+  const emailsWithScroes = await searchWithRRF(query, allEmails);
   
   // 转换邮件格式以适配展示需求
   const transformedEmails = emailsWithScroes
     .map(({ email,score }) => ({
-      id: email.id,
-      from: email.from,
-      subject: email.subject,
-      preview: email.body.substring(0, 100) + "...",
-      content: email.body,
-      date: email.timestamp,
+      id: email!.id,
+      from: email!.from,
+      subject: email!.subject,
+      preview: email!.body.substring(0, 100) + "...",
+      content: email!.body,
+      date: email!.timestamp,
       score: score,
     }))
     .sort((a, b) => b.score - a.score); // 按得分排序

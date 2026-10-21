@@ -11,3 +11,4 @@ const ollama = () =>
     apiKey: 'ollama',
   });
 export const ollamaChat = ollama().chat(CHAT_MODEL)
+export const embeddingModel = ollama().textEmbeddingModel(EMBED_MODEL);
