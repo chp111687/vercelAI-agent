@@ -46,7 +46,7 @@ export async function searchWithEmbeddings(query:string,emails:Email[]){
       return {email,score};
     })
     .filter((r): r is { email: Email; score: number } => r !== null)
-  console.log("结果:",results.length);
+
   return results.sort((a,b)=>b.score-a.score);
 }
 const RRF_K = 60; // Reciprocal Rank Fusion 参数

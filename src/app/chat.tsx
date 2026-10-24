@@ -130,6 +130,8 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
               {message.parts.map((part, i) => {
                 switch (part.type) {
                   case "text":
+                    // 跳过空文本片段（多步工具调用时第一步可能产生空 text part）
+                    if (!part.text.trim()) return null;
                     return (
                       <Fragment key={`${message.id}-${i}`}>
                         <Message from={message.role}>
@@ -138,7 +140,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                           </MessageContent>
                         </Message>
                         {message.role === "assistant" &&
-                          i === messages.length - 1 && (
+                          message.id === messages.at(-1)?.id && (
                             <Actions className="mt-2">
                               <Action
                                 onClick={() => regenerate()}
