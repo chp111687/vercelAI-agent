@@ -20,6 +20,7 @@ export async function generateTitleForChat(
       
       Generate a title for the conversation.
       Return only the title.
+      /no_think
     `,
   });
 

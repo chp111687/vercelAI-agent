@@ -44,6 +44,12 @@ import { Fragment, startTransition, useState } from "react";
 import type { MyMessage } from "./api/chat/route";
 import { useFocusWhenNoChatIdPresent } from "./use-focus-chat-when-new-chat-button-pressed";
 
+// 兜底清洗：即使模型吐出 <think>...</think> 思考块（理论上已被 system prompt 的 <think:6124c78e> 标志抑制），
+// 也确保界面与复制内容里不会出现思考过程。
+function removeThinkBlock(text: string): string {
+  return text.replace(/<think[\s\S]*?<\/think>/g, "").trim();
+}
+
 export const Chat = (props: { chat: DB.Chat | null }) => {
   const [backupChatId, setBackupChatId] = useState(crypto.randomUUID());
   const [input, setInput] = useState("");
@@ -136,7 +142,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                       <Fragment key={`${message.id}-${i}`}>
                         <Message from={message.role}>
                           <MessageContent>
-                            <Response>{part.text}</Response>
+                            <Response>{removeThinkBlock(part.text)}</Response>
                           </MessageContent>
                         </Message>
                         {message.role === "assistant" &&
@@ -150,7 +156,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                               </Action>
                               <Action
                                 onClick={() =>
-                                  navigator.clipboard.writeText(part.text)
+                                  navigator.clipboard.writeText(removeThinkBlock(part.text))
                                 }
                                 label="复制"
                               >

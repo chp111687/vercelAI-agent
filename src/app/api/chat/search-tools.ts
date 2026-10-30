@@ -33,7 +33,9 @@ export const searchTool = tool({
         from: r.email.from,
         to: r.email.to,
         subject: r.email.subject,
-        body: r.email.body,
+        // 只截取正文前 400 字符：10 封全文约 7000+ 字符，
+        // 多轮对话累积会撑爆 Ollama 默认 4096 token 上下文
+        body: r.email.body.slice(0, 400),
         timestamp: r.email.timestamp,
         score: r.score,
       }));
