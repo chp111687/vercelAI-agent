@@ -32,9 +32,11 @@ export default async function SearchPage(props: {
       id: email!.id,
       from: email!.from,
       subject: email!.subject,
-      preview: email!.body.substring(0, 100) + "...",
-      content: email!.body,
+      preview: email!.chunk.substring(0, 100) + "...",
+      content: email!.chunk,
       date: email!.timestamp,
+      chunkIndex: email!.index,
+      totalChunks: email!.totalChunks,
       score: score,
     }))
     .sort((a, b) => b.score - a.score); // 按得分排序

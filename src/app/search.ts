@@ -3,7 +3,8 @@ import fs from "fs/promises";
 import path from "path";
 import { embedMany,embed,cosineSimilarity } from "ai";
 import { embeddingModel } from "../../shared/model";
-
+import { ensureEmbeddingsCacheDirectory,getCachedEmbedding,writeEmbeddingToCache } from "./embeddings";
+import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 export interface Email {
   id: string;
   threadId: string;
@@ -19,33 +20,70 @@ export interface Email {
   arcId?: string;
   phaseId?: number;
 }
-
+export interface EmailChunk {
+  id: string;
+  subject: string;
+  chunk: string;
+  index: number;
+  totalChunks: number;
+  from: string;
+  to: string | string[];
+  timestamp: string;
+}
+//初始化文本切分器
+const textSplitter = new RecursiveCharacterTextSplitter({
+  chunkSize: 1000,
+  chunkOverlap: 50,
+  separators: ["\n\n", "\n", " ", ""],
+})
+// 切分邮件正文（主题+正文）
+export const chunkEmails = async (emails: Email[]) => {
+  // 先把每封邮件的主题+正文拼成语料，再切分成 chunk
+  const emailWithChunks: EmailChunk[] = [];
+  // 遍历每封邮件 
+  for(const email of emails){
+    // 切分邮件正文（主题+正文）
+    const chunks = await textSplitter.splitText(emailToText(email));
+    // 遍历每个 chunk，生成 EmailChunk 对象
+    chunks.forEach((chunk,index)=>{
+      // 生成 EmailChunk 对象
+      emailWithChunks.push({
+        id:email.id,
+        subject:email.subject,
+        chunk,
+        index,
+        totalChunks:chunks.length,
+        from:email.from,
+        to:email.to,
+        timestamp:email.timestamp
+      })
+    })
+  }
+  return emailWithChunks;
+}
 // BM25 关键词检索：把每封邮件的主题+正文拼成语料，返回带分数的排名
-export async function searchWithBM25(keywords: string[], emails: Email[]) {
-  const corpus = emails.map((email) => `${email.subject} ${email.body}`);
+export async function searchWithBM25(keywords: string[], emailChunks: EmailChunk[]) {
+  const corpus = emailChunks.flatMap((emailChunk) =>   emailChunkToText(emailChunk));
   const scores: number[] = (BM25 as any)(corpus, keywords);
   return scores
-    .map((score, index) => ({ score, email: emails[index] }))
+    .map((score, index) => ({ score, email: emailChunks[index] }))
     .sort((a, b) => b.score - a.score);
 }
 
-export async function searchWithEmbeddings(query:string,emails:Email[]){
+export async function searchWithEmbeddings(query:string,emailChunks:EmailChunk[]){
   // 加载邮件 embedding 缓存
-  const embeddings = await loadOrGenerateEmbeddings(emails);
+  const embeddings = await loadOrGenerateEmbeddings(emailChunks);
   // 查询 embedding
   const { embedding:queryEmbedding } = await embed({
     model: embeddingModel,
     value: query
   });
   // 计算相似度（找不到对应邮件的条目直接丢弃，保证 email 一定存在）
-  const results = embeddings
-    .map(({id,embedding})=>{
-      const email = emails.find(e=>e.id===id);
-      if (!email) return null;
-      const score = cosineSimilarity(queryEmbedding,embedding);
-      return {email,score};
-    })
-    .filter((r): r is { email: Email; score: number } => r !== null)
+  const results = embeddings.map(({id,embedding})=>{
+    const email = emailChunks.find(e=>e.id===id)!;
+    const score = cosineSimilarity(queryEmbedding,embedding);
+    return {email,score};
+  })
 
   return results.sort((a,b)=>b.score-a.score);
 }
@@ -53,55 +91,50 @@ const RRF_K = 60; // Reciprocal Rank Fusion 参数
 // Reciprocal Rank Fusion：多轮搜索结果融合，返回带分数的排名
 export function reciprocalRankFusion(
   // 多轮搜索结果
-  rankings: { email: Email ; score: number }[][]
-): { email: Email; score: number }[] {
+  rankings: { email: EmailChunk; score: number }[][]
+): { email: EmailChunk; score: number }[] {
   // 计算每封邮件的 RRF 分数
   const rrfScores = new Map<string, number>();
   // 记录每封邮件的对象，避免重复查找
-  const emailMap = new Map<string, Email>();
+  const emailMap = new Map<string, EmailChunk>();
   // 遍历每轮搜索结果
   rankings.forEach((ranking) => {
     // 遍历每轮搜索结果中的每封邮件
     ranking.forEach((item,rank)=>{
       // 计算 RRF 分数：1/(K+rank+1)，rank 从 0 开始
-      const currentScore = rrfScores.get(item.email.id) || 0;
-      // RRF 公式
-      const contribution = 1 / (RRF_K + rank + 1); // RRF 公式
+      const emailChunkId = `${item.email.id}-${item.email.index}`;
+      const currentScore = rrfScores.get(emailChunkId) || 0;
+      const contribution = 1 / (RRF_K + rank + 1);
       // 累加 RRF 分数
-      rrfScores.set(item.email.id, currentScore + contribution);
+      rrfScores.set(emailChunkId, currentScore + contribution);
       // 记录邮件对象
-      emailMap.set(item.email.id, item.email);
+      emailMap.set(emailChunkId, item.email);
     })
   })
   // 返回按 RRF 分数排序的结果
  return Array.from(rrfScores.entries())
 
   .sort(([,scoreA],[,scoreB])=>scoreB-scoreA)
-  .map(([emailId,score])=>({
+  .map(([emailChunkId,score])=>({
     score,
-    email: emailMap.get(emailId)!
+    email: emailMap.get(emailChunkId)!
   })) 
 }
 // BM25 + Embedding 检索融合：先 BM25 检索，再 Embedding 检索，最后 RRF 融合
 export const searchWithRRF = async (query:string,emails:Email[])=>{
+  const emailChunks = await chunkEmails(emails);
   // 使用 BM25 检索
   const bm25Ranking = await searchWithBM25(
     query.toLowerCase().split(" "),
-    emails
+    emailChunks
   )
   // 使用 Embedding 检索
-  const embeddingRanking = await searchWithEmbeddings(query,emails);
+  const embeddingRanking = await searchWithEmbeddings(query,emailChunks);
 
-  // 修复"永远547条"：融合前先过滤，否则 BM25/向量 的全排名都参与融合，
-  // 每封邮件都拿到恒正的 RRF 分，页面 filter(score>0) 拦不住 → 返回全体
-  // BM25 只保留真正命中的（score>0）
-  const bm25Hits = bm25Ranking.filter((r) => r.score > 0);
-  // 向量检索只取相似度最高的 top-100，避免把全量邮件都算进 RRF
-  const EMBED_TOP_K = 100;
-  const embeddingHits = embeddingRanking.slice(0, EMBED_TOP_K);
+  const finalRanking = reciprocalRankFusion([bm25Ranking,embeddingRanking]);
 
   // RRF 融合（只融合相关结果）
-  const finalRanking = reciprocalRankFusion([bm25Hits, embeddingHits]);
+
   return finalRanking;
 }
 // 加载邮件（data/emails.json）
@@ -115,49 +148,46 @@ export async function loadEmails(): Promise<Email[]> {
 const CACHE_DIR = path.join(process.cwd(), "data", "embeddings");
 // 模型名写进文件名：换 embedding 模型时旧缓存自动失效，避免维度混用
 const CACHE_KEY = "bge-m3";
+export const emailChunkToText = (emailChunk: EmailChunk) => `${emailChunk.subject} ${emailChunk.chunk}`;
+export const emailToText = (email: Email) => `${email.subject} ${email.body}`;
 const getEmbeddingFilePath = (id: string) =>
   path.join(CACHE_DIR, `${CACHE_KEY}-${id}.json`);
 
 // 加载或生成邮件 embedding：已缓存的读文件，未缓存的批量调 bge-m3 生成并写回
 export async function loadOrGenerateEmbeddings(
-  emails: Email[]
+  emailChunks: EmailChunk[]
 ): Promise<{ id: string; embedding: number[] }[]> {
-  await fs.mkdir(CACHE_DIR, { recursive: true });
+  await ensureEmbeddingsCacheDirectory();
 
   const results: { id: string; embedding: number[] }[] = [];
-  const uncachedEmails: Email[] = [];
+  const uncachedEmailChunks: EmailChunk[] = [];
 
-  for (const email of emails) {
-    try {
-      const cached = await fs.readFile(getEmbeddingFilePath(email.id), "utf-8");
-      const data = JSON.parse(cached);
-      results.push({ id: email.id, embedding: data.embedding });
-    } catch {
-      uncachedEmails.push(email); // 缓存未命中，需要生成
+  for (const emailChunk of emailChunks) {
+    const cachedEmbedding =await getCachedEmbedding(emailChunkToText(emailChunk));
+    if(cachedEmbedding !== null)
+    {
+      results.push({ id: emailChunk.id, embedding: cachedEmbedding });
     }
   }
 
-  if (uncachedEmails.length > 0) {
-    console.log(`正在为 ${uncachedEmails.length} 封邮件生成 embedding`);
+  if (uncachedEmailChunks.length > 0) {
+    console.log(`正在为 ${uncachedEmailChunks.length} 个邮件块生成 embedding`);
     const BATCH_SIZE = 99;
-    for (let i = 0; i < uncachedEmails.length; i += BATCH_SIZE) {
-      const batch = uncachedEmails.slice(i, i + BATCH_SIZE);
-      console.log(`正在处理：第 ${Math.floor(i / BATCH_SIZE) + 1} 批 / 共 ${Math.ceil(uncachedEmails.length / BATCH_SIZE)} 批`);
+    for (let i = 0; i < uncachedEmailChunks.length; i += BATCH_SIZE) {
+      const batch = uncachedEmailChunks.slice(i, i + BATCH_SIZE);
+      console.log(`正在处理：第 ${Math.floor(i / BATCH_SIZE) + 1} 批 / 共 ${Math.ceil(uncachedEmailChunks.length / BATCH_SIZE)} 批`);
 
       // 调用 bge-m3 生成 embedding
       const { embeddings } = await embedMany({
         model: embeddingModel,
-        values: batch.map((e) => `${e.subject} ${e.body}`),
+        values: batch.map(e=>emailChunkToText(e)),
       });
       // 写回缓存文件
       for (let j = 0; j < batch.length; j++) {
-        const email = batch[j];
+        const emailChunk = batch[j];
         const embedding = embeddings[j];
-        await fs.writeFile(
-          getEmbeddingFilePath(email.id),
-          JSON.stringify({ id: email.id, embedding })
-        );
-        results.push({ id: email.id, embedding });
+        await writeEmbeddingToCache(emailChunkToText(emailChunk), embedding); // 写回缓存文件
+        results.push({ id: emailChunk.id, embedding });
       }
     }
   }
