@@ -22,6 +22,14 @@ const ChatBotDemo = async (props: {
 
   const memories = await loadMemories();
 
+  // 过滤掉历史里 parts 为空的消息，避免传给 useChat 后又被发回服务端校验
+  const chatForUI = chat
+    ? {
+        ...chat,
+        messages: chat.messages.filter((m) => m.parts.length > 0),
+      }
+    : null;
+
   return (
     <>
       <SideBar
@@ -31,7 +39,7 @@ const ChatBotDemo = async (props: {
       />
       <div className="h-screen flex flex-col w-full">
         <TopBar showSidebar title={chat?.title ?? "新对话"} />
-        <Chat chat={chat} />
+        <Chat chat={chatForUI} />
       </div>
     </>
   );

@@ -14,6 +14,7 @@ import {
   streamText,
   UIMessage,
   stepCountIs,
+  InferUITools,
 } from "ai";
 import { generateTitleForChat } from "./generate-title";
 import { searchTool } from "./search-tools";
@@ -26,9 +27,12 @@ export type MyMessage = UIMessage<
   never,
   {
     "frontend-action": "refresh-sidebar";
-  }
+  },
+  InferUITools<ReturnType<typeof getTools>>
 >;
-
+const getTools = (messages: UIMessage[]) => ({
+  search: searchTool(messages),
+});
 export async function POST(req: Request) {
   const body: {
     messages: UIMessage[];
@@ -37,8 +41,14 @@ export async function POST(req: Request) {
 
   const chatId = body.id;
 
+  // 失败的请求会把 parts 为空的 assistant 消息持久化下来，
+  // 原样发给 safeValidateUIMessages 会触发 "Message must contain at least one part"
+  const messagesToValidate = body.messages.filter(
+    (message) => (message.parts?.length ?? 0) > 0
+  );
+
   const validatedMessagesResult = await safeValidateUIMessages<MyMessage>({
-    messages: body.messages,
+    messages: messagesToValidate,
   });
 
   if (!validatedMessagesResult.success) {
@@ -114,10 +124,8 @@ export async function POST(req: Request) {
           下面是用户的问题。请先搜索用户的邮件，再根据查到的内容给出回答
           </the-ask>
 
-          /no_think`, // qwen3.5 思考过长会耗尽 Ollama 默认 4096 上下文，导致正文被截断为空，故关闭思考
-        tools: {
-          searchTool,
-        },
+          /no_think`, // 保留 Qwen 的 soft switch 兜底；真正关思考见 shared/model.ts 的 reasoning_effort
+        tools: getTools(messages),
 
         // 必须显式开启多步：默认 stepCountIs(1) 只跑一步，
         // 工具结果不会回传给模型生成最终回答
@@ -145,6 +153,10 @@ export async function POST(req: Request) {
     },
     generateId: () => crypto.randomUUID(),
     onFinish: async ({ responseMessage }) => {
+      if (responseMessage.parts.length === 0) {
+        console.warn("[Chat] 响应消息没有内容，跳过持久化");
+        return;
+      }
       await appendToChatMessages(chatId, [responseMessage]);
     },
   });
