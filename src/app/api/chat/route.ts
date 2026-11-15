@@ -18,10 +18,12 @@ import {
 } from "ai";
 import { generateTitleForChat } from "./generate-title";
 import { searchTool } from "./search-tools";
-import { ollamaChat } from "../../../../shared/model";
+import { deepseekChat, ollamaChat } from "../../../../shared/model";
+import { filterEmailsTool } from "./filter-tool";
+// 云端模型 + 多步工具调用可能较慢，放宽流式响应的最长时间
+export const maxDuration = 60;
 
-// 允许流式响应最长持续 30 秒
-export const maxDuration = 30;
+export type ChatModelId = "ollama" | "deepseek";
 
 export type MyMessage = UIMessage<
   never,
@@ -32,14 +34,17 @@ export type MyMessage = UIMessage<
 >;
 const getTools = (messages: UIMessage[]) => ({
   search: searchTool(messages),
+  filterEmails: filterEmailsTool,
 });
 export async function POST(req: Request) {
   const body: {
     messages: UIMessage[];
     id: string;
+    model?: ChatModelId;
   } = await req.json();
 
   const chatId = body.id;
+  const chatModel = body.model === "deepseek" ? deepseekChat : ollamaChat;
 
   // 失败的请求会把 parts 为空的 assistant 消息持久化下来，
   // 原样发给 safeValidateUIMessages 会触发 "Message must contain at least one part"
@@ -104,7 +109,7 @@ export async function POST(req: Request) {
       }
 
       const result = streamText({
-        model: ollamaChat,
+        model: chatModel,
         messages: convertToModelMessages(messages),
         system: `你是一个邮件助手。用户会问你关于邮件的问题。
 
@@ -113,15 +118,33 @@ export async function POST(req: Request) {
           </task-context>
 
           <rules>
-          - 但凡涉及邮件、人物、金额、日期或是特定信息的问题，你都必须调用搜索工具
-          - 绝对不能依靠训练数据直接作答，一定要先去搜索真实邮件内容
-          - 如果第一次搜索获取的信息不足，尝试更换关键词或者搜索语句
-          - 同时使用语义搜索（searchQuery）和关键词搜索（keywords）两项参数，以获得最优结果
-          - 完成搜索之后，再根据搜索结果组织回答内容
+            -- 任何涉及邮件、人物、金额、日期或特定信息的问题，都必须使用搜索工具
+            -- 绝不可以直接基于训练数据作答，务必先检索实际邮件
+            -- 如果首次检索获取的信息不足，请更换关键词或检索语句重试
+            -- 同时搭配语义检索（searchQuery）和关键词检索（keywords）参数，以获得最佳效果
+            -- 完成检索之后，才能依据检索结果组织回答
+            - 你可以使用两个工具：search 和 filterEmails
+            - 根据查询类型选择合适的工具：当用户有以下需求时，使用 filterEmails：
+
+            - 查找来自 / 发给特定人员的邮件（例如：“来自约翰的邮件”、“发给sarah@example.com的邮件”）
+            - 按日期范围筛选邮件（例如：“2024 年 1 月之前的邮件”、“上周之后的邮件”）
+            - 查找包含精确文本的邮件（例如：“包含‘发票’的邮件”）
+            - 以上精确筛选条件的任意组合
+
+            当用户有以下需求时，使用 search：
+
+            - 基于语义查找信息（例如：“关于项目截止日期的邮件”）
+            - 按概念或主题检索（例如：“关于预算的讨论”）
+            - 查找问题答案（例如：“约翰对会议说了什么？”）
+            - 所有需要理解语义、上下文的查询
+            - 根据姓名或描述查找相关人物（例如：“迈克最重要的客户”）
+            - 绝不可以直接基于训练数据作答，优先调用工具
+            - 如果首次查询信息不足，尝试更换检索方式或者切换工具
+            - 调用工具拿到结果后，再依据结果整理回答
           </rules>
 
           <the-ask>
-          下面是用户的问题。请先搜索用户的邮件，再根据查到的内容给出回答
+          这是用户的问题。请先使用合适的工具，再根据检索到的内容给出回答。
           </the-ask>
 
           /no_think`, // 保留 Qwen 的 soft switch 兜底；真正关思考见 shared/model.ts 的 reasoning_effort

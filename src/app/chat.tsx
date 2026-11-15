@@ -45,10 +45,17 @@ import {
   ToolHeader,
 } from "@/components/ai-elements/tool";
 
-import { Fragment, startTransition, useState } from "react";
-import type { MyMessage } from "./api/chat/route";
+import { Fragment, startTransition, useEffect, useState } from "react";
+import type { ChatModelId, MyMessage } from "./api/chat/route";
 import { useFocusWhenNoChatIdPresent } from "./use-focus-chat-when-new-chat-button-pressed";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 // 兜底清洗：即使模型吐出 <think>...</think> 思考块（理论上已被 system prompt 的 <think:6124c78e> 标志抑制），
 // 也确保界面与复制内容里不会出现思考过程。
@@ -59,8 +66,16 @@ function removeThinkBlock(text: string): string {
 export const Chat = (props: { chat: DB.Chat | null }) => {
   const [backupChatId, setBackupChatId] = useState(crypto.randomUUID());
   const [input, setInput] = useState("");
+  const [model, setModel] = useState<ChatModelId>("ollama");
   const searchParams = useSearchParams();
   const router = useRouter();
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("chat-model");
+    if (saved === "ollama" || saved === "deepseek") {
+      setModel(saved);
+    }
+  }, []);
   const chatIdFromSearchParams = searchParams.get("chatId");
 
   const chatIdInUse = chatIdFromSearchParams || backupChatId;
@@ -98,6 +113,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
         {
           body: {
             id: chatIdInUse,
+            model,
           },
         }
       );
@@ -156,7 +172,11 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                           message.id === messages.at(-1)?.id && (
                             <Actions className="mt-2">
                               <Action
-                                onClick={() => regenerate()}
+                                onClick={() =>
+                                  regenerate({
+                                    body: { id: chatIdInUse, model },
+                                  })
+                                }
                                 label="重试"
                               >
                                 <RefreshCcwIcon className="size-3" />
@@ -188,7 +208,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                         <ReasoningContent>{part.text}</ReasoningContent>
                       </Reasoning>
                     );
-                    case "tool-search":
+                  case "tool-search":
                       return (
                         <Tool
                           key={`${message.id}-${i}`}
@@ -252,8 +272,102 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                           </ToolContent>
                         </Tool>
                       );
+                  case "tool-filterEmails":
+                  return (
+                    <Tool
+                      key={`${message.id}-${i}`}
+                      className="w-full"
+                      defaultOpen={false}
+                    >
+                      <ToolHeader
+                        title="Filter Emails"
+                        type={part.type}
+                        state={part.state}
+                      />
+                      <ToolContent>
+                        <div className="space-y-4 p-4">
+                          {/* Input parameters */}
+                          {part.input && (
+                            <div className="space-y-2">
+                              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                                Filters
+                              </h4>
+                              <div className="text-sm space-y-1">
+                                {part.input.from && (
+                                  <div>
+                                    <span className="font-medium">From:</span>{" "}
+                                    {part.input.from}
+                                  </div>
+                                )}
+                                {part.input.to && (
+                                  <div>
+                                    <span className="font-medium">To:</span>{" "}
+                                    {part.input.to}
+                                  </div>
+                                )}
+                                {part.input.contains && (
+                                  <div>
+                                    <span className="font-medium">
+                                      Contains:
+                                    </span>{" "}
+                                    {part.input.contains}
+                                  </div>
+                                )}
+                                {part.input.before && (
+                                  <div>
+                                    <span className="font-medium">
+                                      Before:
+                                    </span>{" "}
+                                    {new Date(
+                                      part.input.before
+                                    ).toLocaleString()}
+                                  </div>
+                                )}
+                                {part.input.after && (
+                                  <div>
+                                    <span className="font-medium">
+                                      After:
+                                    </span>{" "}
+                                    {new Date(
+                                      part.input.after
+                                    ).toLocaleString()}
+                                  </div>
+                                )}
+                                {part.input.limit && (
+                                  <div>
+                                    <span className="font-medium">
+                                      Limit:
+                                    </span>{" "}
+                                    {part.input.limit}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Email results */}
+                          {part.state === "output-available" &&
+                            part.output && (
+                              <EmailResultsGrid emails={part.output} />
+                            )}
+
+                          {/* Error state */}
+                          {part.state === "output-error" && (
+                            <div className="space-y-2">
+                              <h4 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                                Error
+                              </h4>
+                              <div className="rounded-md bg-destructive/10 p-3 text-destructive text-sm">
+                                {part.errorText}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </ToolContent>
+                    </Tool>
+                  );
                   default:
-                    return null;
+                  return null;
                 }
               })}
             </div>
@@ -293,6 +407,26 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                   <PromptInputActionAddAttachments />
                 </PromptInputActionMenuContent>
               </PromptInputActionMenu>
+              <Select
+                value={model}
+                onValueChange={(value) => {
+                  const next = value as ChatModelId;
+                  setModel(next);
+                  window.localStorage.setItem("chat-model", next);
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-8 gap-1 px-2 text-xs"
+                  aria-label="选择模型"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ollama">Ollama（本地）</SelectItem>
+                  <SelectItem value="deepseek">DeepSeek（云端）</SelectItem>
+                </SelectContent>
+              </Select>
             </PromptInputTools>
             <PromptInputSubmit disabled={!input && !status} status={status} />
           </PromptInputToolbar>
@@ -310,7 +444,6 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
     from: string;
     to: string | string[];
     body: string;
-    score: number;
   }>;
 }) => {
   const [showAll, setShowAll] = useState(false);

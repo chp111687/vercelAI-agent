@@ -31,6 +31,8 @@ export const deepseek = createOpenAI({
   baseURL: DEEPSEEK_BASE_URL,
   apiKey: DEEPSEEK_API_KEY,
 })
+// deepseek-chat 支持 function calling；deepseek-reasoner 不适合工具调用场景
+export const deepseekChat = deepseek.chat("deepseek-chat");
 // ---- 本地 Ollama Chat ---
 export const ollamaChat = ollama().chat(CHAT_MODEL)
 export const embeddingModel = ollama().textEmbeddingModel(EMBED_MODEL);
