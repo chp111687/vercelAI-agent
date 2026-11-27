@@ -20,6 +20,7 @@ import { generateTitleForChat } from "./generate-title";
 import { searchTool } from "./search-tools";
 import { deepseekChat, ollamaChat } from "../../../../shared/model";
 import { filterEmailsTool } from "./filter-tool";
+import { getEmailsTool } from "./get-emails-tool";
 // 云端模型 + 多步工具调用可能较慢，放宽流式响应的最长时间
 export const maxDuration = 60;
 
@@ -35,6 +36,7 @@ export type MyMessage = UIMessage<
 const getTools = (messages: UIMessage[]) => ({
   search: searchTool(messages),
   filterEmails: filterEmailsTool,
+  getEmails:getEmailsTool
 });
 export async function POST(req: Request) {
   const body: {
@@ -118,33 +120,43 @@ export async function POST(req: Request) {
           </task-context>
 
           <rules>
-            -- 任何涉及邮件、人物、金额、日期或特定信息的问题，都必须使用搜索工具
-            -- 绝不可以直接基于训练数据作答，务必先检索实际邮件
-            -- 如果首次检索获取的信息不足，请更换关键词或检索语句重试
-            -- 同时搭配语义检索（searchQuery）和关键词检索（keywords）参数，以获得最佳效果
-            -- 完成检索之后，才能依据检索结果组织回答
-            - 你可以使用两个工具：search 和 filterEmails
-            - 根据查询类型选择合适的工具：当用户有以下需求时，使用 filterEmails：
+          你可以使用三个工具：search、filterEmails 和 getEmails
+          根据查询类型选择合适工具：
+          为节省 Token，请遵循下面的多步骤流程：
 
-            - 查找来自 / 发给特定人员的邮件（例如：“来自约翰的邮件”、“发给sarah@example.com的邮件”）
-            - 按日期范围筛选邮件（例如：“2024 年 1 月之前的邮件”、“上周之后的邮件”）
-            - 查找包含精确文本的邮件（例如：“包含‘发票’的邮件”）
-            - 以上精确筛选条件的任意组合
+          步骤1 - 浏览元数据：
+          当用户想要以下操作时，使用 filterEmails：
+          - 查找来自/发给特定人员的邮件（例如：“John 的邮件”、“发给 sarah@example.com 的邮件”）
+          - 按日期范围筛选（例如：“2024年1月之前的邮件”、“上周之后的邮件”）
+          - 查找包含精确文本的邮件（例如：“包含 'invoice' 的邮件”）
+          - 任意精确筛选条件组合
 
-            当用户有以下需求时，使用 search：
+          当用户想要以下操作时，使用 search：
+          - 语义化查找信息（例如：“关于项目截止日期的邮件”）
+          - 按概念或主题检索（例如：“关于预算的讨论”）
+          - 查找问题答案（例如：“John 在会议上说了什么？”）
+          - 任何需要理解语义/上下文的查询
+          - 根据姓名或描述找人（例如：“Mike 最大的客户”）
 
-            - 基于语义查找信息（例如：“关于项目截止日期的邮件”）
-            - 按概念或主题检索（例如：“关于预算的讨论”）
-            - 查找问题答案（例如：“约翰对会议说了什么？”）
-            - 所有需要理解语义、上下文的查询
-            - 根据姓名或描述查找相关人物（例如：“迈克最重要的客户”）
-            - 绝不可以直接基于训练数据作答，优先调用工具
-            - 如果首次查询信息不足，尝试更换检索方式或者切换工具
-            - 调用工具拿到结果后，再依据结果整理回答
+          注意：search 和 filterEmails 仅返回带摘要的元数据（id、threadId、subject、from、to、timestamp、snippet）
+
+          步骤2 - 审阅并挑选：
+          - 查看搜索/筛选结果中的主题、元数据和摘要
+          - 确定需要获取全文的具体邮件，用来回答用户问题
+          - 如果摘要信息足够，直接回答，无需拉取全文
+
+          步骤3 - 获取完整内容：
+          使用 getEmails 读取邮件完整正文：
+          - 传入需要完整读取的邮件 ID 数组
+          - 如果需要对话上下文（回复内容、完整会话串），将 'includeThread' 设为 true
+          - 如果只需要单独的单封邮件，将 'includeThread' 设为 false
+          严禁直接依靠训练数据回答，必须优先调用工具
+          如果首次查询没有找到足够信息，尝试其他方式或更换工具
+          只有调用工具拿到结果后，再基于结果组织回答
           </rules>
 
           <the-ask>
-          这是用户的问题。请先使用合适的工具，再根据检索到的内容给出回答。
+          这里是用户的问题。请按照上述多步骤流程高效查找并获取信息。
           </the-ask>
 
           /no_think`, // 保留 Qwen 的 soft switch 兜底；真正关思考见 shared/model.ts 的 reasoning_effort

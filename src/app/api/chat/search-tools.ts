@@ -6,7 +6,7 @@ import { rerankEmails } from "@/app/rerank";
 const NUMBER_PASSED_TO_RERANKER = 30;
 export const searchTool =(messages:UIMessage[])=> 
   tool({
-    description: "结合关键词检索与语义检索查找邮件，采用倒数排名融合算法返回相关性最高的邮件结果。",
+    description: "同时支持关键词和语义检索邮件。仅返回邮件元数据与摘要片段，如需获取指定邮件的完整内容，请使用 `getEmails` 工具。",
     inputSchema:z.object({
       keywords:z
         .array(z.string())
@@ -41,18 +41,31 @@ export const searchTool =(messages:UIMessage[])=>
         query,
         conversationHistory
       );
-      const topEmails = rerankedResults.map((r)=>({
-        id: r.email.id,
-        subject: r.email.subject,
-        body: r.email.chunk,
-        score: r.score,
-        from: r.email.from,
-        to: r.email.to,
-      }));
+
+      // 只返回元数据和摘要片段
+      const topEmails = rerankedResults.map((r) => {
+        // Get full email to extract threadId
+        const fullEmail = emails.find((e) => e.id === r.email.id);
+        const snippet = r.email.chunk.slice(0, 150).trim() + (r.email.chunk.length > 150 ? "..." : "");
+
+        return {
+          id: r.email.id,
+          threadId: fullEmail?.threadId ?? "",
+          subject: r.email.subject,
+          from: r.email.from,
+          to: r.email.to,
+          timestamp: r.email.timestamp,
+          score: r.score,
+          snippet,
+        };
+      });
+
       console.log("最终返回邮件数:", topEmails.length);
       if (topEmails.length > 0) {
         console.log("第一封邮件主题:", topEmails[0].subject);
       }
-      return topEmails;
+      return{
+        emails:topEmails,
+      }
     }
   })
