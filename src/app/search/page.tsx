@@ -8,7 +8,7 @@ import path from "path";
 import { loadChats, loadMemories } from "@/lib/persistence-layer";
 import { CHAT_LIMIT } from "../page";
 import { SideBar } from "@/components/side-bar";
-import { loadEmails,searchWithEmbeddings,searchWithRRF } from "../search";
+import { loadEmails,searchEmailsWithRRF } from "../search";
 
 
 
@@ -24,11 +24,11 @@ export default async function SearchPage(props: {
 
   const allEmails = await loadEmails();
 
-  const emailsWithScroes = await searchWithRRF(query, allEmails);
+  const emailsWithScroes = await searchEmailsWithRRF(query, allEmails);
   
   // 转换邮件格式以适配展示需求
   const transformedEmails = emailsWithScroes
-    .map(({ email,score }) => ({
+    .map(({ item:email,score }) => ({
       id: email!.id,
       from: email!.from,
       subject: email!.subject,

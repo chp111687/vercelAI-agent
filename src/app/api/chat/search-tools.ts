@@ -1,4 +1,11 @@
-import { loadEmails,reciprocalRankFusion,searchWithBM25,searchWithEmbeddings,chunkEmails } from "@/app/search";
+import { loadEmails,
+  reciprocalRankFusion,
+  searchWithBM25,
+  searchWithEmbeddings,
+  chunkEmails,
+  emailToId,
+  emailChunkToText
+} from "@/app/search";
 import { tool,convertToModelMessages,UIMessage } from "ai";
 import {z} from "zod";
 import { rerankEmails } from "@/app/rerank";
@@ -22,14 +29,14 @@ export const searchTool =(messages:UIMessage[])=>
       console.log("searchQuery:",searchQuery);
       const emails = await loadEmails();
       const emailChunks = await chunkEmails(emails);
-      const bm25Results = keywords ? await searchWithBM25(keywords,emailChunks) : [];
-      const embeddingResults = searchQuery ? await searchWithEmbeddings(searchQuery,emailChunks) : [];
+      const bm25Results = keywords ? await searchWithBM25(keywords,emailChunks,emailChunkToText) : [];
+      const embeddingResults = searchQuery ? await searchWithEmbeddings(searchQuery,emailChunks,emailChunkToText) : [];
       console.log("BM25 结果数:", bm25Results.length);
       console.log("Embedding 结果数:", embeddingResults.length);
       const rrfResults = reciprocalRankFusion([
         bm25Results.slice(0, NUMBER_PASSED_TO_RERANKER), //只取前几个结果
         embeddingResults.slice(0, NUMBER_PASSED_TO_RERANKER), //只取前几个结果
-      ]);
+      ], emailToId);
       
       const query = [keywords?.join(" "), searchQuery].filter(Boolean).join(" ");// 合并关键词和搜索查询作为 rerank 的输入
       
@@ -37,7 +44,10 @@ export const searchTool =(messages:UIMessage[])=>
         (m)=> m.role === "user" || m.role === "assistant"
       )
       const rerankedResults = await rerankEmails(
-        rrfResults.slice(0, NUMBER_PASSED_TO_RERANKER),// 只取前几个结果
+        rrfResults.slice(0, NUMBER_PASSED_TO_RERANKER).map((r)=>({
+          email: r.item,
+          score: r.score
+        })),// 只取前几个结果
         query,
         conversationHistory
       );
