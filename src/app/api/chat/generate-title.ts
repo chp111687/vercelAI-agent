@@ -1,11 +1,11 @@
 import { convertToModelMessages, generateText, UIMessage } from "ai";
-import { ollamaChat } from "../../../../shared/model";
+import { ollamaChat,deepseekChat } from "../../../../shared/model";
 
 export async function generateTitleForChat(
   messages: UIMessage[]
 ): Promise<string> {
   const result = await generateText({
-    model: ollamaChat,
+    model: deepseekChat,
     messages: convertToModelMessages(messages),
     system: `
       You are a helpful assistant that can generate titles for conversations. The title will be used for organizing conversations in a chat application.
