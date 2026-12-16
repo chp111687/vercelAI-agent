@@ -4,12 +4,34 @@ import {
   deleteMemory,
   loadMemories,
   DB
- } from "@/lib/persistence-layer";
-import { convertToModelMessages,generateObject } from "ai";
+} from "@/lib/persistence-layer";
+import { convertToModelMessages,generateText,tool } from "ai";
 import {z} from "zod";
 import { MyMessage } from "./route";
 import { memoryToText } from "@/app/memory-search";
 import { deepseekChat } from "../../../../shared/model";
+
+const memoryUpdateSchema = z.object({
+  updates: z
+    .array(
+      z.object({
+        id: z.string().describe("需要更新的已有记忆的 ID"),
+        title: z.string().describe("更新后的记忆标题"),
+        content: z.string().describe("更新后的记忆内容"),
+      })
+    )
+    .describe("待更新的记忆列表"),
+  deletions: z.array(z.string()).describe("待删除的记忆 ID 数组"),
+  additions: z
+    .array(
+      z.object({
+        title: z.string().describe("记忆标题"),
+        content: z.string().describe("记忆内容"),
+      })
+    )
+    .describe("新增记忆列表"),
+});
+type MemoryUpdate = z.infer<typeof memoryUpdateSchema>;
 
 export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memories:DB.Memory[]}) {
   // 只保留用户和助手消息，排除工具调用消息
@@ -18,28 +40,16 @@ export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memori
     (message) => message.role === "user" || message.role === "assistant"
   );
 
-  const memoriesResult = await generateObject({
+  const result = await generateText({
     model: deepseekChat,
-    schema: z.object({
-      updates: z
-        .array(
-          z.object({
-            id: z.string().describe("需要更新的已有记忆的 ID"),
-            title: z.string().describe("更新后的记忆标题"),
-            content: z.string().describe("更新后的记忆内容"),
-          })
-        )
-        .describe("待更新的记忆列表"),
-      deletions: z.array(z.string()).describe("待删除的记忆 ID 数组"),
-      additions: z
-        .array(
-          z.object({
-            title: z.string().describe("记忆标题"),
-            content: z.string().describe("记忆内容"),
-          })
-        )
-        .describe("新增记忆列表"),
-    }),
+    tools: {
+      saveMemories: tool({
+        description: "保存从对话中提取出的记忆变更（更新、删除、新增）",
+        inputSchema: memoryUpdateSchema,
+        execute: async () => ({ saved: true }),
+      }),
+    },
+    toolChoice: "required",
     system: `你是一个记忆管理智能体，负责从对话中提取并维护用户的长期信息。
 
       <existing-memories>
@@ -77,10 +87,19 @@ export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memori
       - 删除（DELETIONS）：提供不再有效的记忆 ID
       - 新增（ADDITIONS）：提供全新记忆的标题和内容
 
-      保守判断：只新增那些真正能帮助后续对话个性化的记忆。`,
-      messages: convertToModelMessages(filteredMessages),
+      保守判断：只新增那些真正能帮助后续对话个性化的记忆。
+
+      必须调用 saveMemories 工具来提交结果，不要输出解释性文字。`,
+    messages: convertToModelMessages(filteredMessages),
   });
-  const { updates, deletions, additions } = memoriesResult.object;
+
+  const saveCall = result.toolCalls.find(
+    (call) => call.toolName === "saveMemories"
+  );
+  if (!saveCall) {
+    throw new Error("模型未调用 saveMemories 工具，无法提取记忆");
+  }
+  const { updates, deletions, additions } = saveCall.input as MemoryUpdate;
 
   // 过滤掉同时也要被更新的记忆，避免重复删除
   const filteredDeletions = deletions.filter(

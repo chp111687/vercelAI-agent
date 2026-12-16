@@ -1,4 +1,5 @@
 import { MyMessage } from "./api/chat/route";
+import { DB } from "@/lib/persistence-layer";
 
 export const messagePartsToText = (parts:MyMessage["parts"])=>{
   // 将消息的 parts 转换为纯文本字符串
@@ -23,4 +24,16 @@ export const messageHistoryToQuery  = (messages:MyMessage[])=>{
   // 将消息数组转换为纯文本字符串拼接成查询字符串
   const query = [...messages,mostMessages].map((message)=>messagesToText(message)).join("\n");
   return query;
+}
+export const chatToText = (chat:DB.Chat)=>{
+  //标题
+  const frontmatter = [`Title: ${chat.title}`];
+  const summary = chat.llmSummary ? [
+    `Summary: ${chat.llmSummary}`,
+    `What Worked Well: ${chat.llmSummary.whatWorkedWell}`,
+    `What To Avoid: ${chat.llmSummary.whatToAvoid}`,
+    `Tags: ${chat.llmSummary.tags.join(", ")}`,
+  ] : [];
+  const messages = chat.messages.map(messagesToText).join("\n");
+  return [...frontmatter, ...summary, messages].join("\n");
 }

@@ -56,6 +56,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DefaultChatTransport } from "ai";
 
 // 兜底清洗：即使模型吐出 <think>...</think> 思考块（理论上已被 system prompt 的 <think:6124c78e> 标志抑制），
 // 也确保界面与复制内容里不会出现思考过程。
@@ -79,7 +80,7 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
   const chatIdFromSearchParams = searchParams.get("chatId");
 
   const chatIdInUse = chatIdFromSearchParams || backupChatId;
-  const { messages, sendMessage, status, regenerate, error } =
+  const { messages, sendMessage, status, regenerate, error, setMessages } =
     useChat<MyMessage>({
       id: chatIdInUse,
       messages: props.chat?.messages || [],
@@ -94,8 +95,26 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
       onFinish:()=>{
         router.refresh();
       },
+      
       generateId: () => crypto.randomUUID(),
+      transport: new DefaultChatTransport({
+        prepareSendMessagesRequest:(request)=>{
+          return{
+            body:{
+              id:request.body?.id,
+              model:request.body?.model,
+              message:request.messages[request.messages.length-1],
+            }
+          }
+        }
+      }),
     });
+
+  useEffect(() => {
+    if (!chatIdFromSearchParams) {
+      setMessages([]);
+    }
+  }, [chatIdFromSearchParams, setMessages]);
 
   const ref = useFocusWhenNoChatIdPresent(chatIdFromSearchParams);
 
