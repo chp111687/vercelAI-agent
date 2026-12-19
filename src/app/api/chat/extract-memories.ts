@@ -2,14 +2,12 @@ import {
   createMemory,
   updateMemory,
   deleteMemory,
-  loadMemories,
   DB
 } from "@/lib/persistence-layer";
-import { convertToModelMessages,generateText,tool } from "ai";
+import { convertToModelMessages,generateText,tool,LanguageModel } from "ai";
 import {z} from "zod";
 import { MyMessage } from "./route";
 import { memoryToText } from "@/app/memory-search";
-import { deepseekChat } from "../../../../shared/model";
 
 const memoryUpdateSchema = z.object({
   updates: z
@@ -33,7 +31,7 @@ const memoryUpdateSchema = z.object({
 });
 type MemoryUpdate = z.infer<typeof memoryUpdateSchema>;
 
-export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memories:DB.Memory[]}) {
+export const extractMemoriesInner = async(opts:{messages:MyMessage[],memories:DB.Memory[],model:LanguageModel})=> {
   // 只保留用户和助手消息，排除工具调用消息
   // 这是一项节省成本的措施
   const filteredMessages = opts.messages.filter(
@@ -41,7 +39,7 @@ export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memori
   );
 
   const result = await generateText({
-    model: deepseekChat,
+    model: opts.model,
     tools: {
       saveMemories: tool({
         description: "保存从对话中提取出的记忆变更（更新、删除、新增）",
@@ -100,7 +98,14 @@ export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memori
     throw new Error("模型未调用 saveMemories 工具，无法提取记忆");
   }
   const { updates, deletions, additions } = saveCall.input as MemoryUpdate;
-
+  return {updates,deletions,additions};
+}
+export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memories:DB.Memory[],model:LanguageModel}){
+  const {updates,deletions,additions} = await extractMemoriesInner({
+    messages:opts.messages,
+    memories:opts.memories,
+    model:opts.model
+  });
   // 过滤掉同时也要被更新的记忆，避免重复删除
   const filteredDeletions = deletions.filter(
     (deletion) => !updates.some((update) => update.id === deletion)
@@ -131,5 +136,5 @@ export async function extractAndUpdateMemories(opts:{messages:MyMessage[],memori
       })
     )
   );
-
+  
 }
