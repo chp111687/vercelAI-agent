@@ -3,7 +3,7 @@ import { MyMessage } from "@/app/api/chat/route";
 import { evalite } from "evalite";
 import { createUIMessageFixture } from "./create-ui-message-fixture";
 import { ollamaChat,deepseekChat,embeddingModel } from "../shared/model";
-import { answerCorrectness } from "evalite/scorers";
+import { answerSimilarity } from "evalite/scorers";
 
 evalite.each([
   { name: "qwen3.5:9b", input: ollamaChat },
@@ -73,21 +73,19 @@ evalite.each([
       },
     },
     {
-      name: "Additions",
-      description: "新增内容忠实度",
+      name: "新增内容相似度",
+      description: "新增内容与预期新增内容的相似度如何？",
       //如果未给出预期新增内容，则检查模型是否没有生成额外内容。
       scorer: ({ output,input,expected }) => {
         if(expected === null){
           return output.additions.length === 0 ? 1 : 0;
         }
         //如果给出了预期新增内容，则检查模型是否生成了正确的内容。
-        return answerCorrectness({
-          model:deepseekChat,
+        return answerSimilarity({
           embeddingModel:embeddingModel,
           //将预期新增内容转换为字符串
           answer:output.additions.map(({title,content})=>(`${title}:${content}`)).join("\n"),
           reference:expected,
-          question:'给定下面的对话以及预期要存入记忆的新增内容，请判断该新增内容是否符合对话原文与预期记忆项。注意：只有持久记忆才是预期存入的内容。'
         })
       },
     },
