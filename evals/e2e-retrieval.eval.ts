@@ -34,5 +34,25 @@ evalite.each([
       text:result.text,
       toolCall:result.steps.map((step)=>step.toolCalls)
     }
-  }
+  },
+  columns:({input,output,expected})=>{
+    return [
+    {
+      label:'输入',
+      value:input
+    },
+    {
+      label:'摘要',
+      value:output.text
+    },
+    {
+      label:'工具调用',
+      value:output.toolCall
+    },
+    {
+      label:'期望',
+      value:expected
+    }
+  ]
+}
 })
