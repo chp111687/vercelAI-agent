@@ -30,6 +30,12 @@ import { searchForRelatedChats } from "@/app/search-for-related-chats";
 import { reflectOnChat } from "@/app/reflect-on-chat";
 import { createAgent,getTools } from "./agent";
 import { getMCPTools } from "./mcp";
+import type { ToolApprovalDataParts } from "./hitl";
+import { 
+  annotateMessageHistory,
+  executeHITLDecisions,
+  findDecisionsToProcess
+ } from "./hitl";
 // 允许使用的最大记忆
 const MEMOER_TO_USE = 3
 
@@ -47,7 +53,7 @@ export type MyMessage = UIMessage<
   never,
   {
     "frontend-action": "refresh-sidebar";
-  },
+  } & ToolApprovalDataParts,
   InferUITools<ReturnType<typeof getTools>>
 >;
 
@@ -91,6 +97,20 @@ export async function POST(req: Request) {
     return new Response("Last message must be from the user", {
       status: 400,
     });
+  }
+  //获取最近一次助手消息
+  const mostRecentAssistantMessage = messages.findLast((message)=>message.role === 'assistant')
+  //获取用户决策后的工具消息
+  const hitlResult = findDecisionsToProcess({
+    mostRecentUserMessage: mostRecentMessage,
+    mostRecentAssistantMessage
+  })
+  //如果有错误，则返回错误信息
+  if("status" in hitlResult){
+    return new Response(
+      hitlResult.message,
+      {status:hitlResult.status}
+    )
   }
   //获取记忆
   const allMemories = await searchMemories({messages})
@@ -139,9 +159,18 @@ export async function POST(req: Request) {
         await appendToChatMessages(chatId, [mostRecentMessage]);
       }
       const relatedChats = await searchForRelatedChats(chatId, messages);
+
       const mcpTools = await getMCPTools()
+      //获取能用的工具
+      const messagesWithToolResults = await executeHITLDecisions({
+         decisions: hitlResult,
+         MCPTools: mcpTools,
+         writer,
+         messages: messageHistoryForLLM,
+       });
+
       const agent = createAgent({
-        messages:messageHistoryForLLM,
+        messages:messagesWithToolResults,
         memories:memories.map((memory)=>memory.item),
         relatedChats:relatedChats.map((chat)=>chat.item),
         model:deepseekChat,
@@ -149,7 +178,8 @@ export async function POST(req: Request) {
         mcpTools:mcpTools as ToolSet
       })
       const result = agent.stream({
-        messages: convertToModelMessages(messageHistoryForLLM),
+        //把工具消息和用户确认消息合并到一起
+        messages: annotateMessageHistory(messagesWithToolResults),
 
       });
 

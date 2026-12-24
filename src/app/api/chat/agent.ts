@@ -11,8 +11,7 @@ import { memoryToText } from "@/app/memory-search";
 import { filterEmailsTool } from "./filter-tool";
 import { getEmailsTool } from "./get-emails-tool";
 import { DB } from "@/lib/persistence-layer";
-type BaseMessage = UIMessage<never, { "frontend-action": "refresh-sidebar" }>;
-export const getTools = (messages:BaseMessage[]) =>({
+export const getTools = (messages:UIMessage[]) =>({
     search: searchTool(messages),
     filterEmails: filterEmailsTool,
     getEmails:getEmailsTool
