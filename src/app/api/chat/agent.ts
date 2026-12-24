@@ -1,4 +1,9 @@
-import { Experimental_Agent as Agent,LanguageModel,StopCondition,UIMessage } from "ai";
+import { Experimental_Agent as Agent,
+  LanguageModel,
+  StopCondition,
+  UIMessage,
+  ToolSet
+ } from "ai";
 import { MyMessage } from "./route";
 import { searchTool } from "./search-tools";
 import { chatToText } from "@/app/utils";
@@ -22,9 +27,10 @@ export const createAgent = (opts:{
   model:LanguageModel;
   stopWhen:StopCondition<any>;
   relatedChats: DB.Chat[];
+  mcpTools:ToolSet;
 }) =>new Agent({
   model:opts.model,
-  tools:getTools(opts.messages),
+  tools:{...getTools(opts.messages),...opts.mcpTools},
   stopWhen:opts.stopWhen,
   system:`
     你是 ${USER_FIRST_NAME} ${USER_LAST_NAME} 的个人助手。负责处理各类事务、解答问题，必要时可以访问 ${USER_FIRST_NAME} 的邮箱。

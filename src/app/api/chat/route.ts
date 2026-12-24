@@ -15,6 +15,7 @@ import {
   UIMessage,
   stepCountIs,
   InferUITools,
+  ToolSet
 } from "ai";
 import { generateTitleForChat } from "./generate-title";
 import { searchTool } from "./search-tools";
@@ -28,7 +29,7 @@ import { chatToText } from "@/app/utils";
 import { searchForRelatedChats } from "@/app/search-for-related-chats";
 import { reflectOnChat } from "@/app/reflect-on-chat";
 import { createAgent,getTools } from "./agent";
-
+import { getMCPTools } from "./mcp";
 // 允许使用的最大记忆
 const MEMOER_TO_USE = 3
 
@@ -138,12 +139,14 @@ export async function POST(req: Request) {
         await appendToChatMessages(chatId, [mostRecentMessage]);
       }
       const relatedChats = await searchForRelatedChats(chatId, messages);
+      const mcpTools = await getMCPTools()
       const agent = createAgent({
         messages:messageHistoryForLLM,
         memories:memories.map((memory)=>memory.item),
         relatedChats:relatedChats.map((chat)=>chat.item),
         model:deepseekChat,
-        stopWhen:stepCountIs(10)
+        stopWhen:stepCountIs(10),
+        mcpTools:mcpTools as ToolSet
       })
       const result = agent.stream({
         messages: convertToModelMessages(messageHistoryForLLM),

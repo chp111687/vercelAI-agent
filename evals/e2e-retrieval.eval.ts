@@ -79,7 +79,8 @@ evalite.each([
       relatedChats:[],
       model:model,
       stopWhen:stepCountIs(10),
-      messages:input
+      messages:input,
+      mcpTools:{}
     });
     const result =await agent.generate({
       messages:convertToModelMessages(input)
