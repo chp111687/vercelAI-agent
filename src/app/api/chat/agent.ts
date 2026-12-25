@@ -2,8 +2,11 @@ import { Experimental_Agent as Agent,
   LanguageModel,
   StopCondition,
   UIMessage,
-  ToolSet
+  ToolSet,
+  hasToolCall,
+  UIMessageStreamWriter
  } from "ai";
+import { makeHITLToolSet } from "./hitl";
 import { MyMessage } from "./route";
 import { searchTool } from "./search-tools";
 import { chatToText } from "@/app/utils";
@@ -27,16 +30,30 @@ export const createAgent = (opts:{
   stopWhen:StopCondition<any>;
   relatedChats: DB.Chat[];
   mcpTools:ToolSet;
+  writer?:UIMessageStreamWriter;
 }) =>new Agent({
   model:opts.model,
-  tools:{...getTools(opts.messages),...opts.mcpTools},
-  stopWhen:opts.stopWhen,
+  tools:{...getTools(opts.messages),...makeHITLToolSet(opts.mcpTools, opts.writer)},
+  stopWhen:[opts.stopWhen,
+      ...Object.keys(opts.mcpTools).map((toolName) =>
+        hasToolCall(toolName),
+      )],
   system:`
     你是 ${USER_FIRST_NAME} ${USER_LAST_NAME} 的个人助手。负责处理各类事务、解答问题，必要时可以访问 ${USER_FIRST_NAME} 的邮箱。
 
-    - 你有三个邮箱工具可用：search、filterEmails、getEmails
-    - 仅在用户明确询问邮箱，或是询问很可能存放在邮箱内的信息时，才使用这些工具
-    - 对于普通提问、闲聊以及和邮箱无关的任务，直接自然回复，不要调用工具
+    - 你可用的工具分两类：
+    1) 邮箱工具：search、filterEmails、getEmails
+    2) 外部服务工具（MCP）：日历、Google 文档、Google 任务等，具体以当前可用工具列表为准
+
+    - 按任务域选择：
+      - 涉及用户邮件、联系人往来、邮件里的信息 → 用邮箱工具，遵循下方多步流程
+      - 涉及日程查询/创建/修改、文档查找、待办任务 → 用对应的外部服务工具
+      - 纯闲聊、通用知识问答、且不需要读取用户个人数据或操作外部服务 → 直接自然回复，不调用工具
+
+    - 外部服务工具需要用户审批：调用后只会发出审批请求，不会立即执行。
+      发出请求后不要声称操作已完成，等待用户在界面上批准或拒绝；
+      批准后的真实结果会出现在对话中，再据此回答。
+
     - 如果确实需要读取邮箱，请遵循下面这套多步流程，减少 token 消耗：
     步骤 1 - 浏览元数据：
     用户有以下需求时使用 filterEmails：
@@ -75,7 +92,7 @@ export const createAgent = (opts:{
     以下是可能和本次对话相关的记忆：
     ${opts.memories
     .map((memory) => [
-    `<memory id="\)${memory.id}">`,
+    `<memory id="${memory.id}">`,
     memoryToText(memory),
     "",
     ])
@@ -86,6 +103,7 @@ export const createAgent = (opts:{
     .map((chat) => ["", chatToText(chat), ""])
     .join("\n")}
 
-    这是用户的请求。普通问题和闲聊正常自然回复；邮箱相关请求，请使用上面的工具与多步流程处理。
+    这是用户的请求。按上面的任务域规则选择工具或直接回复；使用工具后，再根据返回结果组织回答。
+
   `
 })

@@ -1,5 +1,6 @@
 import { convertToModelMessages,ModelMessage,modelMessageSchema,ToolSet,UIMessageStreamWriter } from "ai";
 import { MyMessage } from "./route";
+//工具审批决策
 export type ToolApprovalDecision = 
   | {
     type: "approve";
@@ -8,11 +9,13 @@ export type ToolApprovalDecision =
     type: "reject";
     reason: string;
   }
+//工具审批请求
 export type ToolRequiringApproval = {
   id: string;
   name: string;
   input: unknown;
 };
+//工具审批数据部分
 export type ToolApprovalDataParts={
   'approval-request':{
     tool:ToolRequiringApproval
@@ -26,17 +29,18 @@ export type ToolApprovalDataParts={
     toolId: string;
   }
 }
+//工具审批错误
 export type HITLError = {
   message: string;
   status: number;
 };
-
+//工具审批结果
 export type HITLDecisionsToProcess = {
   tool: ToolRequiringApproval;
   decision: ToolApprovalDecision;
 };
 
-
+//转换消息历史 包含工具审批数据部分
 export const annotateMessageHistory = (
   messages: MyMessage[],
 ): ModelMessage[] => {
@@ -79,7 +83,7 @@ export const annotateMessageHistory = (
 
   return modelMessages;
 };
-
+//查找需要处理的决策
 export const findDecisionsToProcess = (opts: {
   mostRecentUserMessage: MyMessage;
   mostRecentAssistantMessage: MyMessage | undefined;
@@ -129,7 +133,7 @@ export const findDecisionsToProcess = (opts: {
 
   return decisionsToProcess;
 };
-
+//执行工具审批决策
 export const executeHITLDecisions = async(opts:{
   decisions:HITLDecisionsToProcess[];
   writer:UIMessageStreamWriter<MyMessage>;
@@ -155,6 +159,7 @@ export const executeHITLDecisions = async(opts:{
   }
   return opts.messages
 }
+//转换工具集 转换成ai可用的工具
 export const makeHITLToolSet = (
   tools: ToolSet,
   writer:UIMessageStreamWriter<MyMessage> | undefined,

@@ -175,7 +175,8 @@ export async function POST(req: Request) {
         relatedChats:relatedChats.map((chat)=>chat.item),
         model:deepseekChat,
         stopWhen:stepCountIs(10),
-        mcpTools:mcpTools as ToolSet
+        mcpTools:mcpTools as ToolSet,
+        writer
       })
       const result = agent.stream({
         //把工具消息和用户确认消息合并到一起
