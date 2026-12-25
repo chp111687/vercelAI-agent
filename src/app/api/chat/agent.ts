@@ -7,6 +7,7 @@ import { Experimental_Agent as Agent,
   UIMessageStreamWriter
  } from "ai";
 import { makeHITLToolSet } from "./hitl";
+import { AUTO_APPROVED_MCP_TOOLS, getAppScopeInstruction } from "./apps-config";
 import { MyMessage } from "./route";
 import { searchTool } from "./search-tools";
 import { chatToText } from "@/app/utils";
@@ -30,14 +31,15 @@ export const createAgent = (opts:{
   stopWhen:StopCondition<any>;
   relatedChats: DB.Chat[];
   mcpTools:ToolSet;
+  taggedAppIds?:string[];
   writer?:UIMessageStreamWriter;
 }) =>new Agent({
   model:opts.model,
   tools:{...getTools(opts.messages),...makeHITLToolSet(opts.mcpTools, opts.writer)},
   stopWhen:[opts.stopWhen,
-      ...Object.keys(opts.mcpTools).map((toolName) =>
-        hasToolCall(toolName),
-      )],
+      ...Object.keys(opts.mcpTools)
+        .filter((toolName) => !AUTO_APPROVED_MCP_TOOLS.has(toolName))
+        .map((toolName) => hasToolCall(toolName))],
   system:`
     你是 ${USER_FIRST_NAME} ${USER_LAST_NAME} 的个人助手。负责处理各类事务、解答问题，必要时可以访问 ${USER_FIRST_NAME} 的邮箱。
 
@@ -50,7 +52,9 @@ export const createAgent = (opts:{
       - 涉及日程查询/创建/修改、文档查找、待办任务 → 用对应的外部服务工具
       - 纯闲聊、通用知识问答、且不需要读取用户个人数据或操作外部服务 → 直接自然回复，不调用工具
 
-    - 外部服务工具需要用户审批：调用后只会发出审批请求，不会立即执行。
+    ${opts.taggedAppIds ? getAppScopeInstruction(opts.taggedAppIds) : ''}
+
+    - 外部写操作工具需要用户审批：调用后只会发出审批请求，不会立即执行；只读的发现类工具（inspect_zapier_actions 等）可直接执行，无需等待审批。
       发出请求后不要声称操作已完成，等待用户在界面上批准或拒绝；
       批准后的真实结果会出现在对话中，再据此回答。
 

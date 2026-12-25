@@ -36,6 +36,10 @@ import {
   executeHITLDecisions,
   findDecisionsToProcess
  } from "./hitl";
+import {
+  filterToolsByApp,
+  parseAppIdsFromMessages,
+} from './apps-config';
 // 允许使用的最大记忆
 const MEMOER_TO_USE = 3
 
@@ -53,6 +57,7 @@ export type MyMessage = UIMessage<
   never,
   {
     "frontend-action": "refresh-sidebar";
+    "app-tag":{appId:string}
   } & ToolApprovalDataParts,
   InferUITools<ReturnType<typeof getTools>>
 >;
@@ -159,12 +164,16 @@ export async function POST(req: Request) {
         await appendToChatMessages(chatId, [mostRecentMessage]);
       }
       const relatedChats = await searchForRelatedChats(chatId, messages);
-
-      const mcpTools = await getMCPTools()
+      //获取用户标记的工具（审批消息不带标签，需沿最近的用户消息继承）
+      const taggedAppIds = parseAppIdsFromMessages(messages)
+      //获取所有mcp工具
+      const allTools = await getMCPTools()
+      //筛选可用的mcp工具
+      const mcpTools = filterToolsByApp(allTools,taggedAppIds)
       //获取能用的工具
       const messagesWithToolResults = await executeHITLDecisions({
          decisions: hitlResult,
-         MCPTools: mcpTools,
+         MCPTools: allTools,
          writer,
          messages: messageHistoryForLLM,
        });
@@ -176,6 +185,7 @@ export async function POST(req: Request) {
         model:deepseekChat,
         stopWhen:stepCountIs(10),
         mcpTools:mcpTools as ToolSet,
+        taggedAppIds,
         writer
       })
       const result = agent.stream({

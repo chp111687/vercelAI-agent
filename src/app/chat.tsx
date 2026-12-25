@@ -58,6 +58,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DefaultChatTransport } from "ai";
+import { PromptInputAppButtons } from '@/components/ai-elements/prompt-input-app-buttons';
+import { parseAppIdsFromMessage } from './api/chat/apps-config';
 
 // 兜底清洗：即使模型吐出 <think>...</think> 思考块（理论上已被 system prompt 的 <think:6124c78e> 标志抑制），
 // 也确保界面与复制内容里不会出现思考过程。
@@ -166,6 +168,10 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
   const handlePressApprove = (toolId: string) =>{
     wrappedSendMessage({
       parts:[
+        ...taggedAppIds.map((appId) => ({
+          type: 'data-app-tag' as const,
+          data: { appId },
+        })),
         {
           type:"data-approval-decision",
           data:{
@@ -194,6 +200,10 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
     }
     wrappedSendMessage({
       parts:[
+        ...taggedAppIds.map((appId) => ({
+          type: 'data-app-tag' as const,
+          data: { appId },
+        })),
         {
           type:"data-approval-decision",
           data:{
@@ -223,10 +233,21 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
       return
     }
     startTransition(() => {
+      //将带标签的应用 ID 转换为数据片段。
+      const appTagParts = taggedAppIds.map((appId) => ({
+        type: 'data-app-tag' as const,
+        data: { appId },
+      }));
       //如果有文本，则发送文本消息，否则发送带附件的消息
       wrappedSendMessage({
-        text:message.text || '已随附件发送',
-        files:message.files,
+        parts: [
+          {
+            type: 'text',
+            text: message.text || '已随附件发送',
+          },
+          ...appTagParts,
+          ...(message.files ?? []),
+        ],
       })
 
       setInput("");
@@ -236,6 +257,23 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
         setBackupChatId(crypto.randomUUID());
       }
     });
+  };
+  //根据最后一条用户消息中的 `appIds` 字段，解析出工具 ID 并存储在 `taggedAppIds` 状态中。
+  const [taggedAppIds, setTaggedAppIds] = useState<string[]>(
+    () => {
+      const lastUserMessage = props.chat?.messages
+        ?.filter((m) => m.role === 'user')
+        .at(-1);
+      return parseAppIdsFromMessage(lastUserMessage);
+    },
+  );
+  //从标记列表中添加或移除应用 ID。
+  const handleToggleApp = (appId: string) => {
+    setTaggedAppIds((prev) =>
+      prev.includes(appId)
+        ? prev.filter((id) => id !== appId)
+        : [...prev, appId],
+    );
   };
   return (
     <div className="relative flex-1 items-center flex flex-col min-h-0 w-full">
@@ -625,6 +663,11 @@ export const Chat = (props: { chat: DB.Chat | null }) => {
                   <PromptInputActionAddAttachments />
                 </PromptInputActionMenuContent>
               </PromptInputActionMenu>
+              {/* 应用按钮 */}
+              <PromptInputAppButtons
+                taggedAppIds={taggedAppIds}
+                onToggle={handleToggleApp}
+              />
               {/* 模型选择按钮 */}
               <Select
                 value={model}

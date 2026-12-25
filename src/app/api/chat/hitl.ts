@@ -1,5 +1,6 @@
 import { convertToModelMessages,ModelMessage,modelMessageSchema,ToolSet,UIMessageStreamWriter } from "ai";
 import { MyMessage } from "./route";
+import { AUTO_APPROVED_MCP_TOOLS } from "./apps-config";
 //工具审批决策
 export type ToolApprovalDecision = 
   | {
@@ -167,6 +168,10 @@ export const makeHITLToolSet = (
   const toolEntries = Object.entries(tools);
   const newTools:ToolSet = {};
   for(const [toolName,tool] of toolEntries){
+    if (AUTO_APPROVED_MCP_TOOLS.has(toolName)) {
+      newTools[toolName] = tool;
+      continue;
+    }
     newTools[toolName] = {
       ...tool,
       execute:async(input)=>{
