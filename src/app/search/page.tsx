@@ -14,6 +14,8 @@ import { loadEmails,searchEmailsWithRRF } from "../search";
 
 
 
+export const dynamic = "force-dynamic";
+
 export default async function SearchPage(props: {
   searchParams: Promise<{ q?: string; page?: string; perPage?: string }>;
 }) {

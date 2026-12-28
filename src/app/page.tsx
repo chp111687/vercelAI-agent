@@ -5,6 +5,7 @@ import { Chat } from "./chat";
 import { SideBar } from "@/components/side-bar";
 
 export const CHAT_LIMIT = 10;
+export const dynamic = "force-dynamic";
 
 const ChatBotDemo = async (props: {
   searchParams: Promise<{ chatId?: string }>;

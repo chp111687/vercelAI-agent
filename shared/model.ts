@@ -1,31 +1,19 @@
 import {createOpenAI} from "@ai-sdk/openai";
-// ---- 本地 Ollama ----
-const OLLAMA_BASE_URL =
-  process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434/v1';
-const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const OLLAMA_NATIVE_CHAT_URL = 'http://localhost:11434/api/chat';
-const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL ?? 'qwen3.5:9b'; // 主模型（原 google(...)）
-const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL ?? 'bge-m3'; // 嵌入模型（本机已拉取）
 
-// Ollama 的 /v1 兼容端点会静默丢弃 think 参数，只有 reasoning_effort: "none"
-// 能关掉 qwen3.5 默认开启的思考；否则输出预算被 reasoning 吃光，正文为空。
-// 在 fetch 层统一注入，聊天和标题生成都会生效。
-const ollamaFetch: typeof fetch = async (input, init) => {
-  if (typeof init?.body === 'string' && init.body.includes('"messages"')) {
-    const body = JSON.parse(init.body);
-    body.reasoning_effort = 'none';
-    return fetch(input, { ...init, body: JSON.stringify(body) });
-  }
-  return fetch(input, init);
-};
+// ---- 阿里云百炼（DashScope，OpenAI 兼容端点）----
+// OpenAI 兼容端点（百炼专属网关），同一个 DASHCOPE_API_KEY 即可
+const DASHCOPE_BASE_URL = 'https://ws-m4rqumpdydm8k6mg.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
+const DASHCOPE_API_KEY = process.env.DASHCOPE_API_KEY ?? 'dashscope';
+const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL ?? 'qwen4-max'; // 主模型
+const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL ?? 'qwen3.7-text-embedding-flash'; // 嵌入模型
 
-const ollama = () =>
-  createOpenAI({
-    baseURL: OLLAMA_BASE_URL,
-    apiKey: 'ollama',
-    fetch: ollamaFetch,
-  });
+const dashscope = createOpenAI({
+  baseURL: DASHCOPE_BASE_URL,
+  apiKey: DASHCOPE_API_KEY,
+});
+
 // ---- DeepSeek ----
+const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY ?? 'deepseek';
 export const deepseek = createOpenAI({
   baseURL: DEEPSEEK_BASE_URL,
@@ -33,6 +21,7 @@ export const deepseek = createOpenAI({
 })
 // deepseek-chat 支持 function calling；deepseek-reasoner 不适合工具调用场景
 export const deepseekChat = deepseek.chat("deepseek-chat");
-// ---- 本地 Ollama Chat ---
-export const ollamaChat = ollama().chat(CHAT_MODEL)
-export const embeddingModel = ollama().textEmbeddingModel(EMBED_MODEL);
+
+// 保持导出名不变，其他文件无需改动
+export const ollamaChat = dashscope.chat(CHAT_MODEL)
+export const embeddingModel = dashscope.textEmbeddingModel(EMBED_MODEL);

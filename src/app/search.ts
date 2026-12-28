@@ -1,6 +1,7 @@
 import BM25 from "okapibm25";
 import fs from "fs/promises";
 import path from "path";
+import { prisma } from "@/lib/prisma";
 import { embedMany,embed,cosineSimilarity } from "ai";
 import { embeddingModel } from "../../shared/model";
 import { ensureEmbeddingsCacheDirectory,getCachedEmbedding,writeEmbeddingToCache } from "./embeddings";
@@ -139,11 +140,24 @@ export const searchEmailsWithRRF = async (query:string,emails:Email[])=>{
 
   return finalRanking;
 }
-// 加载邮件（data/emails.json）
+// 加载邮件（Postgres Email 表；data/emails.json 仅作迁移源）
 export async function loadEmails(): Promise<Email[]> {
-  const filePath = path.join(process.cwd(), "data", "emails.json");
-  const fileContents = await fs.readFile(filePath, "utf8");
-  return JSON.parse(fileContents) as Email[];
+  const rows = await prisma.email.findMany();
+  return rows.map((row) => ({
+    id: row.id,
+    threadId: row.threadId,
+    from: row.from,
+    to: row.to as Email["to"],
+    cc: (row.cc ?? undefined) as Email["cc"],
+    subject: row.subject,
+    body: row.body,
+    timestamp: row.timestamp,
+    inReplyTo: row.inReplyTo ?? undefined,
+    references: (row.references ?? undefined) as Email["references"],
+    labels: (row.labels ?? undefined) as Email["labels"],
+    arcId: row.arcId ?? undefined,
+    phaseId: row.phaseId ?? undefined,
+  }));
 }
 
 // ---------- embedding 存 JSON 文件缓存（不连数据库）----------
@@ -179,7 +193,7 @@ export async function loadOrGenerateEmbeddings<T>(
 
   if (uncachedItems.length > 0) {
     console.log(`正在为 ${uncachedItems.length} 个项生成 embedding`);
-    const BATCH_SIZE = 99;
+    const BATCH_SIZE = 20; // 百炼 qwen3.7-text-embedding-flash 单批上限 20
     for (let i = 0; i < uncachedItems.length; i += BATCH_SIZE) {
       const batch = uncachedItems.slice(i, i + BATCH_SIZE);
       console.log(`正在处理：第 ${Math.floor(i / BATCH_SIZE) + 1} 批 / 共 ${Math.ceil(uncachedItems.length / BATCH_SIZE)} 批`);

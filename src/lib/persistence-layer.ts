@@ -1,7 +1,7 @@
 import { MyMessage } from "@/app/api/chat/route";
 import type { UIMessage } from "ai";
-import { promises as fs } from "fs";
-import { join } from "path";
+import { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
 
 export namespace DB {
   // 持久化层的类型定义
@@ -46,87 +46,76 @@ export interface ChatLLMSummary {
     whatToAvoid: string;
 }
 
-// 数据存储文件路径
-const DATA_FILE_PATH = join(process.cwd(), "data", "db.local.json");
-const TEMP_DATA_FILE_PATH = `${DATA_FILE_PATH}.tmp`;
+// 把数据库记录转换成对外使用的 DB.Chat（JSON 字段转类型、Date 转 ISO 字符串）
+function toDBChat(row: {
+  id: string;
+  title: string;
+  messages: Prisma.JsonValue;
+  llmSummary: Prisma.JsonValue;
+  createdAt: Date;
+  updatedAt: Date;
+}): DB.Chat {
+  return {
+    id: row.id,
+    title: row.title,
+    messages: row.messages as unknown as MyMessage[],
+    llmSummary: (row.llmSummary ?? undefined) as unknown as ChatLLMSummary | undefined,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 
-// 整个数据文件是读-改-写覆盖，所有写操作必须串行，避免并发请求互相覆盖
-let writeQueue: Promise<void> = Promise.resolve();
-
-function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-  const result = writeQueue.then(fn, fn);
-  writeQueue = result.then(
-    () => undefined,
-    () => undefined
-  );
-  return result;
+function toDBMemory(row: {
+  id: string;
+  title: string;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+}): DB.Memory {
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 /**
- * 确保数据目录存在
- */
-async function ensureDataDirectory(): Promise<void> {
-  const dataDir = join(process.cwd(), "data");
-  try {
-    await fs.access(dataDir);
-  } catch {
-    await fs.mkdir(dataDir, { recursive: true });
-  }
-}
-
-async function loadChatsRaw(): Promise<DB.Chat[]> {
-  try {
-    await ensureDataDirectory();
-    const data = await fs.readFile(DATA_FILE_PATH, "utf-8");
-    const parsed: DB.PersistenceData = JSON.parse(data);
-    return (parsed.chats || []).sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
-  } catch (error) {
-    // 文件不存在或内容无效时，返回空数组
-    return [];
-  }
-}
-
-async function loadMemoriesRaw(): Promise<DB.Memory[]> {
-  try {
-    await ensureDataDirectory();
-    const data = await fs.readFile(DATA_FILE_PATH, "utf-8");
-    const parsed: DB.PersistenceData = JSON.parse(data);
-    return (parsed.memories || []).sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
-  } catch (error) {
-    // 文件不存在或内容无效时，返回空数组
-    return [];
-  }
-}
-
-async function writeData(chats: DB.Chat[], memories: DB.Memory[]): Promise<void> {
-  await ensureDataDirectory();
-  const data: DB.PersistenceData = { chats, memories };
-  // 先写临时文件再原子替换，避免读操作读到写了一半的 JSON
-  await fs.writeFile(TEMP_DATA_FILE_PATH, JSON.stringify(data, null, 2), "utf-8");
-  await fs.rename(TEMP_DATA_FILE_PATH, DATA_FILE_PATH);
-}
-
-/**
- * 从 JSON 文件加载所有会话
+ * 从数据库加载所有会话（按更新时间倒序）
  */
 export async function loadChats(): Promise<DB.Chat[]> {
-  return loadChatsRaw();
+  const rows = await prisma.chat.findMany({ orderBy: { updatedAt: "desc" } });
+  return rows.map(toDBChat);
 }
 
 /**
- * 将所有会话保存到 JSON 文件
+ * 将所有会话保存到数据库（删除不再存在的会话、更新其余会话）
  */
 export async function saveChats(chats: DB.Chat[]): Promise<void> {
-  await withWriteLock(async () => {
-    const memories = await loadMemoriesRaw();
-    await writeData(chats, memories);
-  });
+  const keepIds = chats.map((c) => c.id);
+  await prisma.$transaction([
+    prisma.chat.deleteMany({ where: { id: { notIn: keepIds } } }),
+    ...chats.map((chat) =>
+      prisma.chat.upsert({
+        where: { id: chat.id },
+        create: {
+          id: chat.id,
+          title: chat.title,
+          messages: chat.messages as unknown as Prisma.InputJsonValue,
+          llmSummary: chat.llmSummary as unknown as Prisma.InputJsonValue | undefined,
+          createdAt: new Date(chat.createdAt),
+          updatedAt: new Date(chat.updatedAt),
+        },
+        update: {
+          title: chat.title,
+          messages: chat.messages as unknown as Prisma.InputJsonValue,
+          llmSummary: chat.llmSummary as unknown as Prisma.InputJsonValue | undefined,
+          updatedAt: new Date(chat.updatedAt),
+        },
+      })
+    ),
+  ]);
 }
 
 /**
@@ -137,111 +126,88 @@ export async function createChat(opts: {
   title: string;
   initialMessages: MyMessage[];
 }): Promise<DB.Chat> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const now = new Date().toISOString();
-
-    const newChat: DB.Chat = {
+  const row = await prisma.chat.create({
+    data: {
       id: opts.id,
       title: opts.title,
-      messages: opts.initialMessages,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    chats.push(newChat);
-    await writeData(chats, memories);
-
-    return newChat;
+      messages: opts.initialMessages as unknown as Prisma.InputJsonValue,
+    },
   });
+  return toDBChat(row);
 }
 
 /**
  * 根据 ID 获取会话
  */
 export async function getChat(chatId: string): Promise<DB.Chat | null> {
-  const chats = await loadChats();
-  return chats.find((chat) => chat.id === chatId) || null;
+  const row = await prisma.chat.findUnique({ where: { id: chatId } });
+  return row ? toDBChat(row) : null;
 }
 
 /**
- * 更新会话的消息列表
+ * 追加会话的消息列表
  */
 export async function appendToChatMessages(
   chatId: string,
   messages: MyMessage[]
 ): Promise<DB.Chat | null> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const chatIndex = chats.findIndex((chat) => chat.id === chatId);
-
-    if (chatIndex === -1) {
-      return null;
-    }
-
-    chats[chatIndex]!.messages = [...chats[chatIndex]!.messages, ...messages];
-    chats[chatIndex]!.updatedAt = new Date().toISOString();
-
-    await writeData(chats, memories);
-    return chats[chatIndex]!;
+  const existing = await prisma.chat.findUnique({ where: { id: chatId } });
+  if (!existing) return null;
+  const merged = [
+    ...(existing.messages as unknown as MyMessage[]),
+    ...messages,
+  ];
+  const row = await prisma.chat.update({
+    where: { id: chatId },
+    data: {
+      messages: merged as unknown as Prisma.InputJsonValue,
+      updatedAt: new Date(),
+    },
   });
+  return toDBChat(row);
 }
 
 /**
  * 删除一个会话
  */
 export async function deleteChat(chatId: string): Promise<boolean> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const initialLength = chats.length;
-    const filteredChats = chats.filter((chat) => chat.id !== chatId);
-
-    if (filteredChats.length === initialLength) {
-      return false; // 未找到对应的会话
-    }
-
-    await writeData(filteredChats, memories);
+  try {
+    await prisma.chat.delete({ where: { id: chatId } });
     return true;
-  });
+  } catch {
+    return false; // 记录不存在
+  }
 }
 
 export async function updateChatTitle(
   chatId: string,
   title: string
 ): Promise<DB.Chat | null> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const chatIndex = chats.findIndex((chat) => chat.id === chatId);
-
-    if (chatIndex === -1) {
-      return null;
-    }
-
-    chats[chatIndex]!.title = title;
-    chats[chatIndex]!.updatedAt = new Date().toISOString();
-
-    await writeData(chats, memories);
-    return chats[chatIndex]!;
-  });
+  try {
+    const row = await prisma.chat.update({
+      where: { id: chatId },
+      data: { title, updatedAt: new Date() },
+    });
+    return toDBChat(row);
+  } catch {
+    return null;
+  }
 }
 
 /**
- * 从 JSON 文件加载所有记忆
+ * 从数据库加载所有记忆（按更新时间倒序）
  */
 export async function loadMemories(): Promise<DB.Memory[]> {
-  return loadMemoriesRaw();
+  const rows = await prisma.memory.findMany({ orderBy: { updatedAt: "desc" } });
+  return rows.map(toDBMemory);
 }
 
 /**
  * 根据 ID 获取记忆
  */
 export async function getMemory(memoryId: string): Promise<DB.Memory | null> {
-  const memories = await loadMemories();
-  return memories.find((memory) => memory.id === memoryId) || null;
+  const row = await prisma.memory.findUnique({ where: { id: memoryId } });
+  return row ? toDBMemory(row) : null;
 }
 
 /**
@@ -252,24 +218,8 @@ export async function createMemory(opts: {
   title: string;
   content: string;
 }): Promise<DB.Memory> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const now = new Date().toISOString();
-
-    const newMemory: DB.Memory = {
-      id: opts.id,
-      title: opts.title,
-      content: opts.content,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    memories.push(newMemory);
-    await writeData(chats, memories);
-
-    return newMemory;
-  });
+  const row = await prisma.memory.create({ data: opts });
+  return toDBMemory(row);
 }
 
 /**
@@ -282,64 +232,46 @@ export async function updateMemory(
     content: string;
   }
 ): Promise<DB.Memory | null> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const memoryIndex = memories.findIndex((m) => m.id === memoryId);
-
-    if (memoryIndex === -1) {
-      return null;
-    }
-
-    memories[memoryIndex]!.title = opts.title;
-    memories[memoryIndex]!.content = opts.content;
-    memories[memoryIndex]!.updatedAt = new Date().toISOString();
-
-    await writeData(chats, memories);
-    return memories[memoryIndex]!;
-  });
+  try {
+    const row = await prisma.memory.update({
+      where: { id: memoryId },
+      data: { ...opts, updatedAt: new Date() },
+    });
+    return toDBMemory(row);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * 删除一条记忆
  */
 export async function deleteMemory(memoryId: string): Promise<boolean> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const initialLength = memories.length;
-    const filteredMemories = memories.filter((memory) => memory.id !== memoryId);
-
-    if (filteredMemories.length === initialLength) {
-      return false; // 未找到对应的记忆
-    }
-
-    await writeData(chats, memories);
+  try {
+    await prisma.memory.delete({ where: { id: memoryId } });
     return true;
-  });
+  } catch {
+    return false;
+  }
 }
+
 /**
  * 更新对话的 LLM 摘要信息
- * @param chatId 对话 ID
- * @param llmSummary LLM 摘要对象
- * @returns 更新后的对话，找不到则返回 null
  */
 export async function updateChatLLMSummary(
   chatId: string,
   llmSummary: DB.Chat["llmSummary"]
 ): Promise<DB.Chat | null> {
-  return withWriteLock(async () => {
-    const chats = await loadChatsRaw();
-    const memories = await loadMemoriesRaw();
-    const chatIndex = chats.findIndex((chat) => chat.id === chatId);
-    // 未找到对应对话
-    if (chatIndex === -1) {
-      return null;
-    }
-    // 覆盖摘要、更新修改时间
-    chats[chatIndex]!.llmSummary = llmSummary;
-    chats[chatIndex]!.updatedAt = new Date().toISOString();
-    await writeData(chats, memories);
-    return chats[chatIndex]!;
-  });
+  try {
+    const row = await prisma.chat.update({
+      where: { id: chatId },
+      data: {
+        llmSummary: llmSummary as unknown as Prisma.InputJsonValue,
+        updatedAt: new Date(),
+      },
+    });
+    return toDBChat(row);
+  } catch {
+    return null;
+  }
 }

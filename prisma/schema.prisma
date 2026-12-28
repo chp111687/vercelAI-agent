@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 会话：messages 保存完整的 UI 消息数组，llmSummary 保存对话摘要
+model Chat {
+  id         String   @id
+  title      String
+  messages   Json
+  llmSummary Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// 长期记忆
+model Memory {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 邮件语料：to/cc/references/labels 等数组字段用 Json 存
+model Email {
+  id        String   @id
+  threadId  String
+  from      String
+  to        Json
+  cc        Json?
+  subject   String
+  body      String
+  timestamp String
+  inReplyTo String?
+  references Json?
+  labels    Json?
+  arcId     String?
+  phaseId   Int?
+}
