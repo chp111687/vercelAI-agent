@@ -44,3 +44,5 @@ db.local.json
 data
 !data/emails.json
 .neon
+
+.workbuddy/
