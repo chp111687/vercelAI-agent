@@ -26,6 +26,15 @@ model Memory {
   updatedAt DateTime @updatedAt
 }
 
+// 向量缓存：替代本地 JSON 文件，供 Serverless 只读文件系统使用
+// key = `${model}-${sha256(内容).slice(0, 10)}`
+model EmbeddingCache {
+  key       String   @id
+  model     String
+  embedding Json
+  createdAt DateTime @default(now())
+}
+
 // 邮件语料：to/cc/references/labels 等数组字段用 Json 存
 model Email {
   id        String   @id

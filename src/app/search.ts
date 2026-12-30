@@ -1,10 +1,8 @@
 import BM25 from "okapibm25";
-import fs from "fs/promises";
-import path from "path";
 import { prisma } from "@/lib/prisma";
 import { embedMany,embed,cosineSimilarity } from "ai";
 import { embeddingModel } from "../../shared/model";
-import { ensureEmbeddingsCacheDirectory,getCachedEmbedding,writeEmbeddingToCache } from "./embeddings";
+import { getCachedEmbeddings,getEmbeddingCacheKey,writeEmbeddingsToCache } from "./embeddings";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 export interface Email {
   id: string;
@@ -160,33 +158,25 @@ export async function loadEmails(): Promise<Email[]> {
   }));
 }
 
-// ---------- embedding 存 JSON 文件缓存（不连数据库）----------
-const CACHE_DIR = path.join(process.cwd(), "data", "embeddings");
-// 模型名写进文件名：换 embedding 模型时旧缓存自动失效，避免维度混用
-const CACHE_KEY = "bge-m3";
+// ---------- embedding 存 Postgres（Serverless 只读文件系统，不能写本地文件）----------
 export const emailChunkToText = (emailChunk: EmailChunk) => `${emailChunk.subject} ${emailChunk.chunk}`;
 export const emailToId = (emailChunk:EmailChunk) => `${emailChunk.id}-${emailChunk.index}`; // 邮件块唯一标识
 export const emailToText = (email: Email) => `${email.subject} ${email.body}`;
-const getEmbeddingFilePath = (id: string) =>
-  path.join(CACHE_DIR, `${CACHE_KEY}-${id}.json`);
-
-// 加载或生成邮件 embedding：已缓存的读文件，未缓存的批量调 bge-m3 生成并写回
+// 加载或生成 embedding：先批量读缓存，未命中的分批调用模型并批量写回
 export async function loadOrGenerateEmbeddings<T>(
   items:T[],
   toText:(item:T)=>string,
 ): Promise<{ item: T; embedding: number[] }[]> {
-  await ensureEmbeddingsCacheDirectory();
-
   const results: { item: T; embedding: number[] }[] = [];
   const uncachedItems: T[] = [];
+  const newEntries: { content: string; embedding: number[] }[] = [];
 
+  const cached = await getCachedEmbeddings(items.map(toText));
   for (const item of items) {
-    const cachedEmbedding =await getCachedEmbedding(toText(item));
-    if(cachedEmbedding !== null)
-    {
-      results.push({ item, embedding: cachedEmbedding });
-    }
-    else{
+    const embedding = cached.get(getEmbeddingCacheKey(toText(item)));
+    if (embedding !== undefined) {
+      results.push({ item, embedding });
+    } else {
       uncachedItems.push(item);
     }
   }
@@ -198,18 +188,22 @@ export async function loadOrGenerateEmbeddings<T>(
       const batch = uncachedItems.slice(i, i + BATCH_SIZE);
       console.log(`正在处理：第 ${Math.floor(i / BATCH_SIZE) + 1} 批 / 共 ${Math.ceil(uncachedItems.length / BATCH_SIZE)} 批`);
 
-      // 调用 bge-m3 生成 embedding
       const { embeddings } = await embedMany({
         model: embeddingModel,
         values: batch.map(toText),
       });
-      // 写回缓存文件
       for (let j = 0; j < batch.length; j++) {
         const item = batch[j];
         const embedding = embeddings[j];
-        await writeEmbeddingToCache(toText(item), embedding); // 写回缓存文件
+        newEntries.push({ content: toText(item), embedding });
         results.push({ item, embedding });
       }
+    }
+    // 缓存写入失败不应影响本次检索结果（云端数据库偶发抖动）
+    try {
+      await writeEmbeddingsToCache(newEntries);
+    } catch (error) {
+      console.error("写入向量缓存失败（不影响本次检索）:", error);
     }
   }
 

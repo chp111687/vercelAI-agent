@@ -9,6 +9,7 @@
     "start": "next start",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:embeddings": "tsx prisma/seed-embeddings.ts",
     "cherry-pick": "ai-hero-cli cherry-pick --branch=live-run-through",
     "reset": "ai-hero-cli reset --branch=live-run-through",
     "pull": "ai-hero-cli pull",

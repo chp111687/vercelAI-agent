@@ -44,11 +44,12 @@ src/lib/
   auth.ts                   cookie 令牌派生
 src/middleware.ts           全站口令鉴权
 shared/model.ts              模型与端点的集中定义
-prisma/schema.prisma         Chat、Memory、Email 表定义
-prisma/seed.ts               旧数据迁移脚本
+prisma/schema.prisma         Chat、Memory、Email、EmbeddingCache 表定义
+prisma/seed.ts               会话、记忆、邮件迁移脚本
+prisma/seed-embeddings.ts    向量缓存迁移脚本
 data/emails.json             邮件语料（565 条，559 个唯一 id）
 data/db.local.json           迁移源（聊天与记忆的本地快照）
-data/embeddings/             向量缓存文件
+data/embeddings/             向量缓存迁移源（本地历史文件，运行时不再读写）
 evals/                       评测用例
 ```
 
@@ -84,6 +85,8 @@ pnpm db:seed
 
 `db:seed` 是幂等的：从 `data/db.local.json` 导入会话与记忆，从 `data/emails.json` 导入邮件，主键冲突时跳过。当前库中为 22 条会话、14 条记忆、559 封邮件。
 
+`db:seed:embeddings` 把 `data/embeddings/` 下的历史向量缓存批量导入 `EmbeddingCache` 表，同样幂等，首次部署前执行一次即可（当前已导入 523 条）。
+
 启动开发服务器：
 
 ```bash
@@ -94,19 +97,20 @@ pnpm dev
 
 ## 数据库
 
-`prisma/schema.prisma` 定义三张表：
+`prisma/schema.prisma` 定义四张表：
 
 - `Chat`：`messages` 用 `Json` 列存完整消息数组，`llmSummary` 存对话摘要
 - `Memory`：记忆标题、内容与时间戳
 - `Email`：邮件语料，收件人、抄送、引用、标签等数组字段用 `Json` 列存
+- `EmbeddingCache`：向量缓存，`key` 由模型名与内容哈希组成，向量数组存 `Json` 列
 
-会话、标题、助手回复、记忆与摘要都在各自操作发生时经 `persistence-layer.ts` 直接写入数据库，没有定时同步。邮件是静态语料，运行时只读。向量缓存仍存于本地 `data/embeddings/` 文件，按需生成；向量模型单批上限为 20 条，`search.ts` 中的 `BATCH_SIZE` 已按此设置。
+会话、标题、助手回复、记忆与摘要都在各自操作发生时经 `persistence-layer.ts` 直接写入数据库，没有定时同步。邮件是静态语料，运行时只读。向量缓存也存于数据库中：查库命中直接使用，未命中的按 20 条一批调用云端向量模型（`search.ts` 的 `BATCH_SIZE`），生成后批量写回；写缓存失败不影响本次检索。这样运行时不写本地文件，适配 Vercel 的只读文件系统。
 
 ## 部署
 
 应用面向 Vercel 部署，数据库用 Neon 云端 PostgreSQL。部署前需将代码推到自己的私有仓库，并在 Vercel 项目的环境变量中填入上表各变量，尤其是 `APP_PASSWORD`，否则鉴权不生效。Vercel 构建命令为 `pnpm build`（`next build --turbopack`），`postinstall` 会生成 Prisma Client。
 
-部署后 `data/embeddings/` 不在仓库中，首次检索会用云端向量模型重新生成缓存，耗时略长。`/api/chat/route.ts` 已设置 `maxDuration = 60`。
+`data/embeddings/` 不进仓库，运行时也不需要它；向量缓存随数据库走，云端与本地共用同一份，冷启动不会重复生成。`postinstall` 会执行 `prisma generate`，`/api/chat/route.ts` 已设置 `maxDuration = 60`。
 
 ## 可用脚本
 
@@ -117,5 +121,6 @@ pnpm dev
 | `pnpm start` | 启动生产服务器 |
 | `pnpm db:push` | 将 schema 同步到数据库并生成 Prisma Client |
 | `pnpm db:seed` | 导入旧数据 |
+| `pnpm db:seed:embeddings` | 导入历史向量缓存 |
 | `pnpm dev:eval` | 以 watch 模式运行 evalite 评测 |
 | `pnpm tsc --noEmit` | 类型检查 |
